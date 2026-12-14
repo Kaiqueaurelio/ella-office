@@ -1,8 +1,8 @@
-// /api/agents — agentes do escritório em data/agents.json no repositório.
-// Sem arquivo ou sem token, devolve a semente embutida (marcando
-// configPending quando falta o token). Escrita sem token = 503.
+// /api/agents — agentes do escritório em data/agents.json no
+// armazenamento privado (Vercel Blob; repositório só se houver
+// GITHUB_TOKEN e não houver Blob). Sem arquivo, devolve a semente.
 import { requireSession, requireOwner, sendJson, readBody, cleanString } from './_auth.js';
-import { tokenConfigured, getFile, putFile } from './_github.js';
+import { loadJson, saveJson, storageConfigured } from './_store.js';
 import { SEED_AGENTS } from './_seed.js';
 
 const FILE = 'data/agents.json';
@@ -12,16 +12,11 @@ const DEPARTMENTS = [
 ];
 
 async function loadAgents() {
-  if (!tokenConfigured()) return { agents: SEED_AGENTS, sha: null, source: 'seed' };
-  const file = await getFile(FILE);
-  if (!file) return { agents: SEED_AGENTS, sha: null, source: 'seed' };
-  try {
-    const parsed = JSON.parse(file.content);
-    if (Array.isArray(parsed) && parsed.length) {
-      return { agents: parsed, sha: file.sha, source: 'repo' };
-    }
-  } catch { /* arquivo inválido: cai para a semente */ }
-  return { agents: SEED_AGENTS, sha: file.sha, source: 'seed' };
+  const { data, persisted } = await loadJson(FILE, SEED_AGENTS);
+  if (Array.isArray(data) && data.length) {
+    return { agents: data, source: persisted ? 'storage' : 'seed', persisted };
+  }
+  return { agents: SEED_AGENTS, source: 'seed', persisted };
 }
 
 function sanitizeAgent(input, existingId) {
@@ -54,12 +49,17 @@ function sanitizeAgent(input, existingId) {
 function configPending(res) {
   return sendJson(res, 503, {
     error: 'config_pending',
-    message: 'O GITHUB_TOKEN ainda não foi configurado na Vercel, então o agente NÃO foi salvo no servidor.',
+    message: 'O armazenamento do escritório ainda não foi configurado, então o agente NÃO foi salvo no servidor.',
   });
 }
 
-async function saveAgents(agents, sha, message) {
-  await putFile(FILE, JSON.stringify(agents, null, 2) + '\n', message, sha || undefined);
+async function saveAgents(agents, message) {
+  const saved = await saveJson(FILE, agents, message);
+  if (!saved.persisted) {
+    const err = new Error('Não consegui salvar os agentes no armazenamento do escritório.');
+    err.status = 502;
+    throw err;
+  }
 }
 
 export default async function handler(req, res) {
@@ -68,9 +68,9 @@ export default async function handler(req, res) {
     if (!session) return;
 
     if (req.method === 'GET') {
-      const { agents, source } = await loadAgents();
+      const { agents, source, persisted } = await loadAgents();
       return sendJson(res, 200, {
-        agents, source, configPending: !tokenConfigured(),
+        agents, source, configPending: !persisted,
       });
     }
 
@@ -84,8 +84,8 @@ export default async function handler(req, res) {
           message: 'Informe nome, departamento válido e função do agente.',
         });
       }
-      if (!tokenConfigured()) return configPending(res);
-      const { agents, sha } = await loadAgents();
+      if (!storageConfigured()) return configPending(res);
+      const { agents } = await loadAgents();
       const idx = agents.findIndex((a) => a.id === agent.id);
       if (req.method === 'POST' && idx >= 0) {
         return sendJson(res, 409, { error: 'already_exists', message: 'Já existe um agente com esse id.' });
@@ -96,7 +96,7 @@ export default async function handler(req, res) {
       const next = idx >= 0
         ? agents.map((a, i) => (i === idx ? agent : a))
         : [...agents, agent];
-      await saveAgents(next, sha, `${req.method === 'POST' ? 'Cadastra' : 'Atualiza'} agente ${agent.name} pelo Escritório de IA`);
+      await saveAgents(next, `${req.method === 'POST' ? 'Cadastra' : 'Atualiza'} agente ${agent.name} pelo Ella Office`);
       return sendJson(res, req.method === 'POST' ? 201 : 200, { ok: true, agent, agents: next });
     }
 
@@ -107,21 +107,21 @@ export default async function handler(req, res) {
       if (id === 'ella') {
         return sendJson(res, 400, { error: 'protected', message: 'A Ella é a diretora e não pode ser excluída.' });
       }
-      if (!tokenConfigured()) return configPending(res);
-      const { agents, sha } = await loadAgents();
+      if (!storageConfigured()) return configPending(res);
+      const { agents } = await loadAgents();
       if (!agents.some((a) => a.id === id)) {
         return sendJson(res, 404, { error: 'not_found', message: 'Agente não encontrado.' });
       }
       const next = agents.filter((a) => a.id !== id);
-      await saveAgents(next, sha, `Remove agente ${id} pelo Escritório de IA`);
+      await saveAgents(next, `Remove agente ${id} pelo Ella Office`);
       return sendJson(res, 200, { ok: true, agents: next });
     }
 
     return sendJson(res, 405, { error: 'method_not_allowed' });
   } catch {
     return sendJson(res, 502, {
-      error: 'github_error',
-      message: 'Não consegui falar com o GitHub agora. Confira o token e tente de novo.',
+      error: 'storage_error',
+      message: 'Não consegui falar com o armazenamento do escritório agora. Tente de novo.',
     });
   }
 }

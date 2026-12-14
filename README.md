@@ -98,7 +98,9 @@ arquivos JS do projeto.
 
 | Variável | Obrigatória? | Para quê |
 |---|---|---|
-| `GITHUB_TOKEN` | Sim, para salvar tarefas/agentes/reuniões | Token fine-grained do GitHub (passo a passo abaixo). |
+| `BLOB_READ_WRITE_TOKEN` | Automática | Injetada pela Vercel ao ligar um Blob privado ao projeto. É o armazenamento padrão de tarefas/agentes/reuniões/chat/objetos — nenhum passo manual. |
+| `ELLA_API_TOKEN` | Para a Ella operar a fila | Token Bearer da API `/api/ella`. Gere um valor aleatório longo e cadastre na Vercel; nunca commite. |
+| `GITHUB_TOKEN` | Não (opcional) | Só se quiser o modo legado com GitHub Issues/arquivos no repo em vez do Blob. |
 | `GITHUB_OWNER` | Não (padrão `Kaiqueaurelio`) | Dono do repositório. |
 | `GITHUB_REPO` | Não (padrão `ella-office`) | Nome do repositório. |
 | `SITE_PASSWORD_HASH` | Só se a senha não for gravada no repo | Hash scrypt da senha de acesso. |
@@ -106,11 +108,21 @@ arquivos JS do projeto.
 
 Veja `.env.example` (sem valores) como referência.
 
-## Passo a passo: criar o token do GitHub e colar na Vercel
+## Armazenamento (sem passo manual)
 
-O token é do tipo **fine-grained**, vale **só para este repositório** e só
-tem as permissões que o escritório usa: **Issues** e **Contents**, leitura e
-escrita.
+O padrão é um **Vercel Blob privado** ligado ao projeto: tarefas, agentes,
+reuniões, chat, quadros, convites e o hash da senha persistem nele, sem
+custo no plano Hobby e sem token manual. A API protegida `/api/ella`
+(Bearer `ELLA_API_TOKEN`) lista tarefas a fazer, marca em andamento,
+aguardando aprovação e conclui com resultado — é por ela que a Ella opera
+a fila do site.
+
+## Opcional: token do GitHub (modo legado)
+
+Só é necessário se você quiser trocar o Blob por GitHub Issues/arquivos no
+repositório. Nesse modo, o token é do tipo **fine-grained**, vale **só para
+este repositório** e só tem as permissões que o escritório usa: **Issues**
+e **Contents**, leitura e escrita. Passo a passo:
 
 1. No GitHub, clique na sua foto (canto superior direito) → **Settings**.
 2. No menu da esquerda, desça até **Developer settings** (último item).
@@ -136,22 +148,22 @@ escrita.
 12. Faça um novo deploy (aba **Deployments** → `...` no último deploy →
     **Redeploy**) para a variável passar a valer.
 
-Pronto: a partir daí as tarefas viram Issues de verdade e agentes/reuniões
-sincronizam com o repositório.
+Pronto: nesse modo legado, as tarefas viram Issues e agentes/reuniões
+sincronizam com o repositório. Com o Blob ligado, nada disso é necessário.
 
-> Dica de ordem: configure o `GITHUB_TOKEN` **antes** do primeiro acesso.
-> Assim, ao definir sua senha, o hash é gravado direto em `data/config.json`
-> no repositório privado e você não precisa mexer em mais nada.
+> Com o Blob privado ligado ao projeto, ao definir sua senha o hash é
+> gravado direto no armazenamento privado e você não precisa mexer em
+> mais nada.
 
 ## Primeiro acesso: definir sua senha
 
 Na primeira visita, o site mostra a tela de primeiro acesso para você definir
 a senha do escritório (mínimo de 8 caracteres, com confirmação).
 
-- **Com o `GITHUB_TOKEN` já configurado**: o servidor gera o hash scrypt da
-  senha e grava em `data/config.json` no repositório privado. Você já entra
+- **Com o armazenamento configurado (Blob privado)**: o servidor gera o
+  hash scrypt da senha e grava no armazenamento privado. Você já entra
   direto, logado.
-- **Sem o token**: o site mostra o hash gerado e pede para você criar a
+- **Sem armazenamento**: o site mostra o hash gerado e pede para você criar a
   variável `SITE_PASSWORD_HASH` com esse hash na Vercel e fazer um novo
   deploy. Depois é só recarregar e entrar com a senha que você definiu.
 
@@ -165,12 +177,12 @@ scrypt dela. Não existe senha padrão nem senha no código.
   não estiver configurada, só existe a tela de primeiro acesso.
 - Login confere a senha com scrypt e emite cookie `httpOnly` assinado com
   HMAC-SHA256, validade de 30 dias. Logout limpa o cookie.
-- O `GITHUB_TOKEN` fica só nas variáveis de ambiente da Vercel, nunca é
-  devolvido em resposta nenhuma e o token recomendado vale só para este
-  repositório, só com Issues e Contents.
+- Tokens (`BLOB_READ_WRITE_TOKEN`, `ELLA_API_TOKEN` e o opcional
+  `GITHUB_TOKEN`) ficam só nas variáveis de ambiente da Vercel e nunca são
+  devolvidos em resposta nenhuma.
 - Entradas são validadas no servidor; erros internos não vazam detalhes.
-- Mantenha este repositório **privado**: as Issues são a fila de trabalho da
-  Decode e `data/config.json` guarda o hash da sua senha.
+- Mantenha o Blob **privado** e este repositório privado enquanto ele tiver
+  dados reais da Decode.
 
 ## Como usar o escritório
 
@@ -185,14 +197,14 @@ scrypt dela. Não existe senha padrão nem senha no código.
 - **Seu status** (disponível/focado/em reunião) fica na barra inferior e é
   guardado neste navegador, junto com a sua posição no mapa.
 - **Cadastrar agente**: nome, departamento, função, frase do balão e
-  aparência com prévia. Com o token configurado, salva no servidor; sem o
-  token, fica só neste navegador e o site avisa. Editar/excluir seguem a
+  aparência com prévia. Salva no servidor (Blob privado); sem armazenamento
+  configurado, fica só neste navegador e o site avisa. Editar/excluir seguem a
   mesma regra. A Ella é protegida e não pode ser excluída.
 - **Reuniões**: crie com pauta e participantes de qualquer departamento. Ao
   iniciar, todo mundo caminha até a mesa da Diretoria e senta ao redor (Ella
   na cabeceira). Registre decisões; cada decisão pode virar tarefa para um
   participante. Ao concluir, todos voltam às mesas. O histórico fica neste
-  navegador e sincroniza com o servidor quando o token existe.
+  navegador e sincroniza com o servidor.
 - **Aprovações**: lista o que está `aguardando_aprovacao`, com contador real
   na barra inferior.
 
@@ -201,13 +213,11 @@ scrypt dela. Não existe senha padrão nem senha no código.
 - **Sem vídeo, sem voz e sem multiplayer de pessoas reais.** É um escritório
   só seu, com agentes de IA — não é uma chamada com outras pessoas.
 - Os agentes não "trabalham sozinhos" dentro do site: quem executa as tarefas
-  é a Ella fora daqui, lendo a fila de Issues. O site mostra o status real
-  dessa fila, sem inventar atividade.
-- Sem o `GITHUB_TOKEN`, dá para entrar (com `SITE_PASSWORD_HASH`), andar pelo
-  mapa e ver os agentes, mas tarefas não salvam e agentes/reuniões ficam só
-  neste navegador — sempre com aviso claro na tela.
-- A lista de tarefas mostra as 100 Issues mais recentes do repositório
-  (abertas e fechadas) que tenham o marcador do escritório.
+  é a Ella fora daqui, operando a fila pela API protegida `/api/ella`. O site
+  mostra o status real dessa fila, sem inventar atividade.
+- Sem nenhum armazenamento configurado (nem Blob, nem `GITHUB_TOKEN`), dá
+  para entrar (com `SITE_PASSWORD_HASH`), andar pelo mapa e ver os agentes,
+  mas tarefas não salvam — sempre com aviso claro na tela, sem bloquear o mapa.
 - Trocar a senha depois de configurada: gere um novo hash com
   `node scripts/hash-password.mjs "nova-senha"` e atualize
   `SITE_PASSWORD_HASH` na Vercel (ou o `passwordHash` em `data/config.json`),
@@ -248,7 +258,10 @@ combinadas e compromissos.
 
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/Kaiqueaurelio/ella-office)
 
-Depois do deploy, configure `GITHUB_TOKEN` (fine-grained, só deste
+Depois do deploy, ligue um Blob privado ao projeto (a Vercel injeta
+`BLOB_READ_WRITE_TOKEN` sozinha) e cadastre um `ELLA_API_TOKEN` aleatório
+para a Ella operar a fila. `GITHUB_TOKEN` é opcional, só para o modo legado
+(fine-grained, só deste
 repositório, Issues + Contents read/write) em Settings → Environment
 Variables e defina a senha no primeiro acesso. Veja `.env.example`.
 
@@ -265,7 +278,7 @@ O código já está pronto (licença MIT, README PT+EN, CONTRIBUTING,
 - [ ] Remover a foto real da Ella (`js/ella-avatar.js`) ou confirmar o
       direito de uso da imagem.
 - [ ] Remover links/números reais dos atalhos em `data/boards.json`.
-- [ ] Fechar/apagar Issues de tarefas reais e revogar o `GITHUB_TOKEN`.
+- [ ] Apagar os dados reais do Blob privado e revogar `ELLA_API_TOKEN` (e o `GITHUB_TOKEN`, se existir).
 - [ ] Conferir histórico de commits por segredos antes de publicar
       (se houver, recomece o histórico num repositório novo).
 
@@ -276,7 +289,7 @@ O código já está pronto (licença MIT, README PT+EN, CONTRIBUTING,
 **Ella Office — an open-source virtual office for AI agent teams.**
 
 A 2D top-down pixel-art office you walk around in: meet agents by
-proximity, delegate real tasks (stored as GitHub Issues and executed by a
+proximity, delegate real tasks (stored in a private Vercel Blob and executed by a
 coordinating agent), hold meetings around the director's table, invite
 guests with temporary links, chat (global / nearby / private), send
 emotes, and use interactive objects (whiteboard, notice board, daily

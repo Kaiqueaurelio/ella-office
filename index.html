@@ -13,8 +13,10 @@
 </head>
 <body>
 
-<!-- Tela de acesso (primeiro acesso / login) -->
-<div id="auth-screen" class="auth-screen" hidden>
+<!-- Tela de acesso (carregando / primeiro acesso / login).
+     Começa visível como tela de carregamento; showAuth()/enterOffice()
+     escondem com o atributo hidden assim que a autenticação resolve. -->
+<div id="auth-screen" class="auth-screen">
   <div class="auth-card">
     <div class="auth-hero">
       <img class="auth-ella-photo" data-ella-avatar alt="Ella Ribeiro, diretora do escritório">
@@ -54,10 +56,11 @@
       <label for="setup-hash">Hash para colar em SITE_PASSWORD_HASH na Vercel</label>
       <textarea id="setup-hash" rows="3" readonly></textarea>
       <button id="copy-hash" type="button" class="btn btn-block">Copiar hash</button>
-      <p class="auth-note">Depois de colar a variável e fazer um novo deploy, recarregue esta página e entre com a senha que você definiu. Alternativa: configure o GITHUB_TOKEN primeiro (passo a passo no README) e defina a senha de novo — aí ela é gravada direto no repositório privado.</p>
+      <p class="auth-note">Depois de colar a variável e fazer um novo deploy, recarregue esta página e entre com a senha que você definiu. Com o armazenamento privado da Vercel ligado ao projeto, a senha é gravada direto nele no primeiro acesso.</p>
     </div>
 
     <p id="auth-error" class="auth-error" role="alert" hidden></p>
+    <button id="auth-reload" type="button" class="btn btn-primary btn-block" hidden>Recarregar a página</button>
   </div>
 </div>
 

@@ -1031,10 +1031,10 @@ async function loadOfficeData() {
   state.tasks = tasksRes.ok && Array.isArray(tasksRes.data.tasks) ? tasksRes.data.tasks : [];
   state.configPending = !isGuest() && Boolean(
     (tasksRes.data && tasksRes.data.configPending)
-    || (configRes.ok && !configRes.data.tokenConfigured),
+    || (configRes.ok && !configRes.data.storageConfigured),
   );
   $('#config-note').textContent = state.configPending
-    ? 'Configuração pendente: falta o GITHUB_TOKEN na Vercel — tarefas ainda não salvam no servidor.'
+    ? 'Configuração pendente: armazenamento do servidor não configurado — tarefas ainda não salvam.'
     : '';
 
   const serverMeetings = meetingsRes.ok && Array.isArray(meetingsRes.data.meetings)
@@ -1128,7 +1128,7 @@ async function handleTaskAction(action, id, button) {
     await refreshTasks();
     reopenCurrentPanel();
   } else if (res.data.error === 'config_pending') {
-    toast('Não salvou: falta configurar o GITHUB_TOKEN na Vercel.', 'error');
+    toast('Não salvou: armazenamento do servidor não configurado.', 'error');
     button.disabled = false;
   } else {
     toast(res.data.message || 'Não consegui atualizar a tarefa.', 'error');
@@ -1177,7 +1177,7 @@ function bindTaskButtons(container) {
 
 function configPendingNotice() {
   return state.configPending
-    ? `<div class="notice warn"><strong>Configuração pendente.</strong> O GITHUB_TOKEN ainda não foi configurado na Vercel, então tarefas novas <strong>não são salvas</strong> no servidor. O passo a passo está no README do projeto.</div>`
+    ? `<div class="notice warn"><strong>Configuração pendente.</strong> O armazenamento do servidor ainda não foi configurado, então tarefas novas <strong>não são salvas</strong>.</div>`
     : '';
 }
 
@@ -1271,7 +1271,7 @@ function openAgentPanel(agentId, keepScroll = false) {
       await refreshTasks();
       openAgentPanel(agentId);
     } else if (res.data.error === 'config_pending') {
-      feedback.innerHTML = `<div class="notice error"><strong>A tarefa NÃO foi salva.</strong> ${esc(res.data.message || 'Falta configurar o GITHUB_TOKEN na Vercel.')}</div>`;
+      feedback.innerHTML = `<div class="notice error"><strong>A tarefa NÃO foi salva.</strong> ${esc(res.data.message || 'Armazenamento do servidor não configurado.')}</div>`;
       submit.disabled = false;
     } else {
       feedback.innerHTML = `<div class="notice error">${esc(res.data.message || 'Não consegui criar a tarefa. Tente de novo.')}</div>`;
@@ -1445,7 +1445,7 @@ function openAgentForm(existing = null) {
       writeLocal(LS.localAgents, local);
       writeLocal(LS.localDeleted, readLocal(LS.localDeleted, []).filter((x) => x !== agent.id));
       await loadOfficeData();
-      feedback.innerHTML = `<div class="notice warn"><strong>Guardado só neste navegador.</strong> Sem o GITHUB_TOKEN configurado na Vercel, ${esc(agent.name)} não foi salvo no servidor — ele aparece aqui neste aparelho, mas não em outros. Configure o token e cadastre de novo para valer para todo mundo.</div>`;
+      feedback.innerHTML = `<div class="notice warn"><strong>Guardado só neste navegador.</strong> Sem o armazenamento do servidor configurado, ${esc(agent.name)} não foi salvo no servidor — ele aparece aqui neste aparelho, mas não em outros.</div>`;
       toast(`${agent.name} ficou só neste navegador (configuração pendente).`, 'warn');
       submit.disabled = false;
     } else {
@@ -1470,7 +1470,7 @@ async function deleteAgent(agent) {
     if (!deleted.includes(agent.id)) deleted.push(agent.id);
     writeLocal(LS.localDeleted, deleted);
     await loadOfficeData();
-    toast(`${agent.name} foi removido só neste navegador — sem o GITHUB_TOKEN, a exclusão não foi salva no servidor.`, 'warn');
+    toast(`${agent.name} foi removido só neste navegador — a exclusão não foi salva no servidor.`, 'warn');
     closePanel();
   } else {
     toast(res.data.message || 'Não consegui excluir o agente.', 'error');
@@ -1487,7 +1487,7 @@ async function syncMeeting(meeting, { quiet = false } = {}) {
   const res = await api('/api/meetings', { method: 'POST', body: JSON.stringify(meeting) });
   if (!res.ok && !quiet) {
     if (res.data.error === 'config_pending') {
-      toast('Reunião guardada só neste navegador: falta o GITHUB_TOKEN para sincronizar com o servidor.', 'warn');
+      toast('Reunião guardada só neste navegador: não sincronizou com o servidor.', 'warn');
     } else {
       toast('Não consegui sincronizar a reunião com o servidor; ela ficou guardada neste navegador.', 'warn');
     }
@@ -1645,7 +1645,7 @@ function bindActiveMeeting(meeting) {
         toast(`Decisão virou tarefa para ${agent.name.split(' ')[0]} (Issue #${res.data.task.id}).`);
         await refreshTasks();
       } else if (res.data.error === 'config_pending') {
-        toast('A tarefa NÃO foi salva: falta configurar o GITHUB_TOKEN na Vercel.', 'error');
+        toast('A tarefa NÃO foi salva: armazenamento do servidor não configurado.', 'error');
       } else {
         toast(res.data.message || 'Não consegui criar a tarefa.', 'error');
       }
@@ -1768,7 +1768,7 @@ async function loadBoards() {
 async function saveBoards(patch) {
   const res = await api('/api/boards', { method: 'POST', body: JSON.stringify(patch) });
   if (!res.ok) toast(res.data.message || 'Não consegui salvar.', 'warn');
-  else if (res.data.configPending) toast('Salvo só na memória do servidor: falta o GITHUB_TOKEN para persistir no repositório.', 'warn');
+  else if (res.data.configPending) toast('Salvo só na memória do servidor: pode cair num redeploy.', 'warn');
   else toast('Salvo.');
   return res;
 }
@@ -2050,7 +2050,7 @@ async function openInvitesPanel() {
       const url = `${window.location.origin}${created.data.path}`;
       $('#invite-result').innerHTML = `<p class="invite-link">${esc(url)}</p>
         <button class="btn btn-block" id="copy-invite" type="button">Copiar link</button>
-        ${created.data.configPending ? '<p class="auth-warning">Aviso: sem o GITHUB_TOKEN, este convite fica só na memória do servidor e pode cair num redeploy.</p>' : ''}`;
+        ${created.data.configPending ? '<p class="auth-warning">Aviso: sem armazenamento configurado, este convite fica só na memória do servidor e pode cair num redeploy.</p>' : ''}`;
       $('#copy-invite').addEventListener('click', async () => {
         try { await navigator.clipboard.writeText(url); toast('Link copiado.'); } catch { toast(url); }
       });
@@ -2132,6 +2132,7 @@ function authError(message) {
 function showAuth(mode) {
   $('#app').hidden = true;
   $('#auth-screen').hidden = false;
+  $('#auth-reload').hidden = true;
   $('#setup-form').hidden = mode !== 'setup';
   $('#login-form').hidden = mode !== 'login';
   $('#guest-form').hidden = mode !== 'guest';
@@ -2145,7 +2146,11 @@ function showAuth(mode) {
 }
 
 async function enterOffice() {
+  // Some com o cartão de abertura assim que a autenticação resolve;
+  // o aviso de configuração pendente aparece como toast/nota no topo,
+  // sem bloquear o mapa.
   $('#auth-screen').hidden = true;
+  $('#auth-reload').hidden = true;
   $('#app').hidden = false;
   resizeCanvas();
   const saved = readLocal(LS.pos, null);
@@ -2172,7 +2177,7 @@ async function enterOffice() {
   if (!ok) return;
   startSocial();
   if (state.configPending) {
-    toast('Você entrou. Falta só configurar o GITHUB_TOKEN na Vercel para as tarefas salvarem no servidor (passo a passo no README).', 'warn');
+    toast('Você entrou. O armazenamento do servidor ainda não está configurado, então tarefas ainda não salvam.', 'warn');
   }
   // Se havia reunião em andamento, recoloca todo mundo na mesa.
   const active = state.meetings.find((m) => m.id === state.activeMeetingId);
@@ -2199,6 +2204,7 @@ async function enterOffice() {
 }
 
 function bindAuth() {
+  $('#auth-reload').addEventListener('click', () => window.location.reload());
   $('#setup-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const password = $('#setup-password').value;
@@ -2281,8 +2287,17 @@ async function init() {
   bindAuth();
   resizeCanvas();
   requestAnimationFrame(loop);
+  // Se a checagem de sessão demorar demais, o cartão "Carregando…" não
+  // pode ficar preso: mostra o erro com botão de recarregar.
+  const bootTimeout = setTimeout(() => {
+    if (!$('#auth-screen').hidden && $('#auth-subtitle').textContent === 'Carregando…') {
+      $('#auth-subtitle').textContent = 'Está demorando para falar com o servidor do escritório. Recarregue a página para tentar de novo.';
+      $('#auth-reload').hidden = false;
+    }
+  }, 12_000);
   try {
     const res = await api('/api/auth');
+    clearTimeout(bootTimeout);
     if (!res.ok) throw new Error('auth');
     const inviteToken = new URLSearchParams(window.location.search).get('convite');
     if (res.data.role === 'guest') {
@@ -2295,8 +2310,11 @@ async function init() {
     else if (!res.data.authenticated) showAuth('login');
     else enterOffice();
   } catch {
+    clearTimeout(bootTimeout);
+    $('#app').hidden = true;
     $('#auth-screen').hidden = false;
     $('#auth-subtitle').textContent = 'Não consegui falar com o servidor do escritório. Confira se ele está rodando (npm run dev) ou se o deploy na Vercel terminou, e recarregue a página.';
+    $('#auth-reload').hidden = false;
   }
 }
 

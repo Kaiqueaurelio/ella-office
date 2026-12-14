@@ -14,5 +14,5 @@
   ],
   "outputDirectory": ".",
   "buildCommand": "npm run build",
-  "installCommand": "echo sem dependencias"
+  "installCommand": "npm install --no-audit --no-fund"
 }

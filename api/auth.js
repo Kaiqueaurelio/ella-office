@@ -4,7 +4,7 @@ import {
   createSessionCookie, clearSessionCookie, isAuthenticated, getSession,
   sendJson, readBody, cleanString,
 } from './_auth.js';
-import { tokenConfigured, getFile, putFile } from './_github.js';
+import { loadJson, saveJson, storageConfigured, storageBackend } from './_store.js';
 
 export default async function handler(req, res) {
   try {
@@ -16,7 +16,8 @@ export default async function handler(req, res) {
         authenticated: Boolean(session && session.role === 'owner'),
         role: session ? session.role : null,
         guestName: session && session.role === 'guest' ? session.name : null,
-        tokenConfigured: tokenConfigured(),
+        storageConfigured: storageConfigured(),
+        storageBackend: storageBackend(),
       });
     }
 
@@ -48,38 +49,35 @@ export default async function handler(req, res) {
       }
       const hash = await hashPassword(password);
 
-      if (tokenConfigured()) {
+      if (storageConfigured()) {
         try {
-          const current = await getFile('data/config.json');
-          let config = {};
-          if (current) {
-            try { config = JSON.parse(current.content || '{}'); } catch { config = {}; }
-          }
+          const { data } = await loadJson('data/config.json', {});
+          const config = (data && typeof data === 'object') ? data : {};
           config.passwordHash = hash;
           config.passwordSetAt = new Date().toISOString();
-          await putFile(
-            'data/config.json',
-            JSON.stringify(config, null, 2) + '\n',
-            'Configura a senha do Escritório de IA (hash scrypt)',
-            current ? current.sha : undefined,
+          const saved = await saveJson(
+            'data/config.json', config,
+            'Configura a senha do Ella Office (hash scrypt)',
           );
-          rememberPasswordHash(hash);
-          return sendJson(res, 200, { ok: true, savedTo: 'repo' }, {
-            'Set-Cookie': createSessionCookie(req, hash),
-          });
+          if (saved.persisted) {
+            rememberPasswordHash(hash);
+            return sendJson(res, 200, { ok: true, savedTo: storageBackend() }, {
+              'Set-Cookie': createSessionCookie(req, hash),
+            });
+          }
         } catch {
           // Cai para o caminho manual abaixo, sem fingir que salvou.
         }
       }
 
-      // Sem token (ou falha ao gravar): devolve só o hash para o Kaique
+      // Sem armazenamento (ou falha ao gravar): devolve só o hash
       // colar como SITE_PASSWORD_HASH na Vercel. A senha em si nunca sai
       // daqui nem é gravada.
       return sendJson(res, 200, {
         ok: false,
         setupPending: true,
         passwordHash: hash,
-        message: 'Ainda falta o GITHUB_TOKEN, então não consegui gravar a senha no servidor. Copie o hash abaixo, crie a variável SITE_PASSWORD_HASH com ele na Vercel, faça um novo deploy e volte para entrar com a senha que você acabou de definir.',
+        message: 'Não consegui gravar a senha no armazenamento do servidor. Copie o hash abaixo, crie a variável SITE_PASSWORD_HASH com ele na Vercel, faça um novo deploy e volte para entrar com a senha que você acabou de definir.',
       });
     }
 

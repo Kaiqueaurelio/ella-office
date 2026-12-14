@@ -1,20 +1,22 @@
-// /api/meetings — histórico de reuniões em data/meetings.json.
-// Sem token, a leitura devolve lista vazia com configPending e a escrita
-// responde 503 (o frontend guarda no navegador e avisa que não sincronizou).
+// /api/meetings — histórico de reuniões em data/meetings.json no
+// armazenamento privado (Vercel Blob; repositório só como opção).
 import { requireSession, requireOwner, sendJson, readBody, cleanString } from './_auth.js';
-import { tokenConfigured, getFile, putFile } from './_github.js';
+import { loadJson, saveJson, storageConfigured } from './_store.js';
 
 const FILE = 'data/meetings.json';
 
 async function loadMeetings() {
-  if (!tokenConfigured()) return { meetings: [], sha: null };
-  const file = await getFile(FILE);
-  if (!file) return { meetings: [], sha: null };
-  try {
-    const parsed = JSON.parse(file.content);
-    if (Array.isArray(parsed)) return { meetings: parsed, sha: file.sha };
-  } catch { /* arquivo inválido */ }
-  return { meetings: [], sha: file.sha };
+  const { data, persisted } = await loadJson(FILE, []);
+  return { meetings: Array.isArray(data) ? data : [], persisted };
+}
+
+async function saveMeetings(meetings, message) {
+  const saved = await saveJson(FILE, meetings, message);
+  if (!saved.persisted) {
+    const err = new Error('Não consegui salvar a reunião no armazenamento do escritório.');
+    err.status = 502;
+    throw err;
+  }
 }
 
 function sanitizeMeeting(input) {
@@ -43,7 +45,7 @@ function sanitizeMeeting(input) {
 function configPending(res) {
   return sendJson(res, 503, {
     error: 'config_pending',
-    message: 'O GITHUB_TOKEN ainda não foi configurado na Vercel, então a reunião NÃO foi sincronizada com o servidor.',
+    message: 'O armazenamento do escritório ainda não foi configurado, então a reunião NÃO foi sincronizada com o servidor.',
   });
 }
 
@@ -53,13 +55,13 @@ export default async function handler(req, res) {
     if (!session) return;
 
     if (req.method === 'GET') {
-      const { meetings } = await loadMeetings();
+      const { meetings, persisted } = await loadMeetings();
       // Sala privada: convidado fora da reunião não vê pauta nem decisões.
       const visible = session.role === 'owner' ? meetings : meetings.map((m) => ({
         id: m.id, title: 'Reunião em andamento', status: m.status,
         participants: m.participants, decisions: [], agenda: '',
       }));
-      return sendJson(res, 200, { meetings: visible, configPending: !tokenConfigured() });
+      return sendJson(res, 200, { meetings: visible, configPending: !persisted });
     }
     if (!(await requireOwner(req, res))) return;
 
@@ -72,17 +74,13 @@ export default async function handler(req, res) {
           message: 'A reunião precisa de id e título/pauta.',
         });
       }
-      if (!tokenConfigured()) return configPending(res);
-      const { meetings, sha } = await loadMeetings();
+      if (!storageConfigured()) return configPending(res);
+      const { meetings } = await loadMeetings();
       const idx = meetings.findIndex((m) => m.id === meeting.id);
       const next = idx >= 0
         ? meetings.map((m, i) => (i === idx ? meeting : m))
         : [...meetings, meeting];
-      await putFile(
-        FILE, JSON.stringify(next, null, 2) + '\n',
-        `Registra reunião "${meeting.title}" pelo Escritório de IA`,
-        sha || undefined,
-      );
+      await saveMeetings(next, `Registra reunião "${meeting.title}" pelo Ella Office`);
       return sendJson(res, idx >= 0 ? 200 : 201, { ok: true, meeting, meetings: next });
     }
 
@@ -90,19 +88,18 @@ export default async function handler(req, res) {
       const url = new URL(req.url, 'http://localhost');
       const id = cleanString(url.searchParams.get('id'), 80);
       if (!id) return sendJson(res, 400, { error: 'invalid_id' });
-      if (!tokenConfigured()) return configPending(res);
-      const { meetings, sha } = await loadMeetings();
+      if (!storageConfigured()) return configPending(res);
+      const { meetings } = await loadMeetings();
       const next = meetings.filter((m) => m.id !== id);
-      await putFile(FILE, JSON.stringify(next, null, 2) + '\n',
-        'Remove reunião pelo Escritório de IA', sha || undefined);
+      await saveMeetings(next, 'Remove reunião pelo Ella Office');
       return sendJson(res, 200, { ok: true, meetings: next });
     }
 
     return sendJson(res, 405, { error: 'method_not_allowed' });
   } catch {
     return sendJson(res, 502, {
-      error: 'github_error',
-      message: 'Não consegui falar com o GitHub agora. Confira o token e tente de novo.',
+      error: 'storage_error',
+      message: 'Não consegui falar com o armazenamento do escritório agora. Tente de novo.',
     });
   }
 }

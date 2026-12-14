@@ -16,6 +16,11 @@
 
 * { box-sizing: border-box; }
 
+/* O atributo hidden precisa vencer display:grid/flex das telas e painéis;
+   sem isto, o cartão de acesso ("Carregando…") ficava sobre o mapa mesmo
+   depois do login, porque .auth-screen/#app declaram display próprio. */
+[hidden] { display: none !important; }
+
 html, body {
   margin: 0;
   padding: 0;

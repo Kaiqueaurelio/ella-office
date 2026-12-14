@@ -5,7 +5,7 @@
 // - Sessão: cookie httpOnly assinado com HMAC-SHA256, validade de 30 dias.
 import { scrypt, randomBytes, timingSafeEqual, createHmac, createHash } from 'node:crypto';
 import { promisify } from 'node:util';
-import { tokenConfigured, getFile } from './_github.js';
+import { loadJson, storageConfigured } from './_store.js';
 
 const scryptAsync = promisify(scrypt);
 const COOKIE_NAME = 'decode_session';
@@ -41,18 +41,16 @@ export async function verifyPassword(password, stored) {
 }
 
 // Hash configurado: env SITE_PASSWORD_HASH tem prioridade; senão,
-// data/config.json no repositório (lido via Contents API, com cache curto).
+// data/config.json no armazenamento privado (Blob ou repositório).
 let configCache = { hash: null, at: 0 };
 
 export async function getPasswordHash() {
   if (process.env.SITE_PASSWORD_HASH) return process.env.SITE_PASSWORD_HASH;
-  if (!tokenConfigured()) return null;
+  if (!storageConfigured()) return null;
   const now = Date.now();
   if (configCache.hash && now - configCache.at < 60_000) return configCache.hash;
   try {
-    const file = await getFile('data/config.json');
-    if (!file) return null;
-    const parsed = JSON.parse(file.content || '{}');
+    const { data: parsed } = await loadJson('data/config.json', {});
     const hash = typeof parsed.passwordHash === 'string' && parsed.passwordHash
       ? parsed.passwordHash : null;
     if (hash) configCache = { hash, at: now };
