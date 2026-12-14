@@ -41,6 +41,14 @@ const state = {
   nearAgent: null,
   pendingOpenAgentId: null,
   panelAgentId: null,
+  role: 'owner',
+  myId: 'kaique',
+  guestName: null,
+  people: [],
+  chatMessages: [],
+  chatSince: 0,
+  chatUnread: 0,
+  followId: null,
 };
 
 const kaique = {
@@ -620,6 +628,24 @@ function render() {
       },
     });
   }
+  for (const person of state.people) {
+    if (person.id === state.myId) continue;
+    drawables.push({
+      y: person.y + 18,
+      draw: () => {
+        drawPerson(ctx, person.x, person.y, person.appearance || {}, {
+          dir: person.dir, moving: person.moving, walkPhase: performance.now() / 90,
+        });
+        drawNamePlate(person.x, person.y - 48, person.name, null, false);
+        if (person.emote && Date.now() - (person.emoteAt || 0) < 4000) {
+          ctx.save();
+          ctx.font = '26px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(person.emote, person.x, person.y - 58);
+          ctx.restore();
+        }
+      },
+    });
+  }
   drawables.push({
     y: kaique.y + 18,
     draw: () => {
@@ -724,6 +750,16 @@ function update(dt) {
       }
     } else {
       agent.moving = false;
+    }
+  }
+
+  // Seguir pessoa/agente: recalcula o caminho de tempos em tempos.
+  if (state.followId) {
+    const target = state.people.find((p) => p.id === state.followId)
+      || state.agents.find((a) => a.id === state.followId);
+    if (!target) state.followId = null;
+    else if (Math.hypot(target.x - kaique.x, target.y - kaique.y) > 70 && !kaique.path.length) {
+      kaique.path = findPath(kaique.x, kaique.y, target.x, target.y + 44);
     }
   }
 
@@ -972,7 +1008,7 @@ async function loadOfficeData() {
   const [agentsRes, tasksRes, meetingsRes, configRes] = await Promise.all([
     api('/api/agents'), api('/api/tasks'), api('/api/meetings'), api('/api/config'),
   ]);
-  if (agentsRes.status === 401 || tasksRes.status === 401) {
+  if (agentsRes.status === 401 || (!isGuest() && tasksRes.status === 401)) {
     showAuth('login');
     return false;
   }
@@ -981,7 +1017,7 @@ async function loadOfficeData() {
   setAgents(mergeAgents(serverAgents));
 
   state.tasks = tasksRes.ok && Array.isArray(tasksRes.data.tasks) ? tasksRes.data.tasks : [];
-  state.configPending = Boolean(
+  state.configPending = !isGuest() && Boolean(
     (tasksRes.data && tasksRes.data.configPending)
     || (configRes.ok && !configRes.data.tokenConfigured),
   );
@@ -1114,6 +1150,18 @@ function openAgentPanel(agentId, keepScroll = false) {
   const hero = agent.id === 'ella'
     ? `<img src="${window.ELLA_AVATAR_DATA_URI}" alt="Ella Ribeiro">`
     : `<canvas id="agent-preview" width="64" height="64"></canvas>`;
+  if (isGuest()) {
+    openPanel(agent.name, `
+      <div class="agent-hero">${hero}
+        <div><span class="tag">${esc(agent.department)}</span>
+        <p style="margin:8px 0 0">${esc(agent.role)}</p></div>
+      </div>
+      <p class="muted">Você está visitando o Ella Office. Para conversar com as pessoas presentes, use o Chat. Tarefas e configurações são só do Kaique.</p>
+      <button class="btn btn-primary btn-block" id="guest-open-chat" type="button">Abrir o chat</button>
+    `);
+    $('#guest-open-chat').addEventListener('click', () => openChatPanel());
+    return;
+  }
   openPanel(agent.name, `
     <div class="agent-hero">${hero}
       <div>
@@ -1615,6 +1663,9 @@ function bindHud() {
   $('#btn-meetings').addEventListener('click', openMeetingsPanel);
   $('#btn-new-agent').addEventListener('click', () => openAgentForm());
   $('#btn-participants').addEventListener('click', openParticipantsPanel);
+  $('#btn-chat').addEventListener('click', () => openChatPanel());
+  $('#btn-rooms').addEventListener('click', openRoomsPanel);
+  $('#btn-invites').addEventListener('click', openInvitesPanel);
   $('#ella-hud').addEventListener('click', () => openAgentPanel('ella'));
 
   const statusSelect = $('#kaique-status');
@@ -1657,6 +1708,205 @@ function bindHud() {
   });
 }
 
+
+/* ================= Presença, chat, emotes e convites ================= */
+
+const isGuest = () => state.role === 'guest';
+
+async function heartbeat(extra = {}) {
+  const res = await api('/api/presence', {
+    method: 'POST',
+    body: JSON.stringify({
+      x: kaique.x, y: kaique.y, dir: kaique.dir, moving: kaique.moving,
+      status: $('#kaique-status').value, appearance: kaique.appearance, ...extra,
+    }),
+  });
+  if (res.ok) { state.people = res.data.people || []; state.myId = res.data.me || state.myId; }
+  return res;
+}
+
+async function pollChat() {
+  const res = await api(`/api/chat?since=${state.chatSince}`);
+  if (!res.ok) return;
+  const fresh = res.data.messages || [];
+  if (fresh.length) {
+    state.chatMessages = [...state.chatMessages, ...fresh].slice(-200);
+    state.chatSince = Math.max(state.chatSince, ...fresh.map((m) => m.at));
+    const mine = fresh.filter((m) => m.fromId !== state.myId);
+    if (mine.length && (!currentPanel || currentPanel.kind !== 'chat')) {
+      state.chatUnread += mine.length;
+      const badge = $('#chat-count');
+      badge.textContent = state.chatUnread;
+      badge.hidden = false;
+      toast(`${mine[mine.length - 1].fromName}: ${mine[mine.length - 1].text.slice(0, 80)}`);
+    }
+    if (currentPanel && currentPanel.kind === 'chat') openChatPanel(currentPanel.channel, currentPanel.toId);
+  }
+}
+
+function startSocial() {
+  heartbeat();
+  pollChat();
+  setInterval(() => heartbeat(), 2500);
+  setInterval(pollChat, 3000);
+  window.addEventListener('beforeunload', () => {
+    navigator.sendBeacon && fetch('/api/presence', {
+      method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'leave' }),
+    }).catch(() => {});
+  });
+  document.querySelectorAll('[data-emote]').forEach((btn) => {
+    btn.addEventListener('click', () => heartbeat({ emote: btn.dataset.emote }));
+  });
+}
+
+function openChatPanel(channel = 'geral', toId = '') {
+  currentPanel = { kind: 'chat', channel, toId };
+  state.chatUnread = 0;
+  $('#chat-count').hidden = true;
+  const people = state.people.filter((p) => p.id !== state.myId);
+  const msgs = state.chatMessages.filter((m) => (
+    channel === 'privado'
+      ? (m.channel === 'privado' && (m.fromId === toId || (m.recipientIds || []).includes(toId)))
+      : m.channel === channel
+  ));
+  openPanel('Chat do escritório', `
+    <div class="chat-tabs">
+      ${['geral', 'perto', 'privado'].map((c) => `<button class="btn btn-small ${c === channel ? 'btn-primary' : ''}" data-chat-tab="${c}" type="button">${{ geral: 'Geral', perto: 'Quem está perto', privado: 'Privado' }[c]}</button>`).join('')}
+    </div>
+    ${channel === 'privado' ? `<label for="chat-to">Para quem</label>
+      <select id="chat-to">${people.length
+        ? people.map((p) => `<option value="${esc(p.id)}" ${p.id === toId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')
+        : '<option value="">Ninguém mais está no escritório agora</option>'}</select>` : ''}
+    <div class="chat-list">
+      ${msgs.length ? msgs.map((m) => `<div class="chat-msg ${m.fromId === state.myId ? 'mine' : ''}">
+        <small>${esc(m.fromName)} · ${new Date(m.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</small>
+        ${esc(m.text)}</div>`).join('')
+        : '<p class="muted">Nenhuma mensagem aqui ainda. Manda a primeira.</p>'}
+    </div>
+    <form id="chat-form">
+      <label for="chat-text">Mensagem</label>
+      <input id="chat-text" type="text" maxlength="1000" required placeholder="Escreva para ${channel === 'geral' ? 'todo mundo' : channel === 'perto' ? 'quem está perto de você' : 'a pessoa escolhida'}">
+      <button class="btn btn-primary btn-block" type="submit">Enviar</button>
+    </form>
+    <p class="muted">Chat é entre pessoas presentes. Para delegar trabalho, fale com um agente: a instrução vira tarefa real na fila da Ella.</p>
+  `);
+  $('#panel-body').querySelectorAll('[data-chat-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => openChatPanel(btn.dataset.chatTab, toId));
+  });
+  const toSelect = $('#chat-to');
+  if (toSelect) toSelect.addEventListener('change', () => openChatPanel('privado', toSelect.value));
+  $('#chat-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const text = $('#chat-text').value.trim();
+    if (!text) return;
+    const res = await api('/api/chat', {
+      method: 'POST',
+      body: JSON.stringify({
+        channel, text, x: kaique.x, y: kaique.y,
+        toId: channel === 'privado' ? ($('#chat-to') ? $('#chat-to').value : '') : undefined,
+      }),
+    });
+    if (res.ok) { await pollChat(); openChatPanel(channel, toId); }
+    else toast(res.data.message || 'Não consegui enviar a mensagem.', 'warn');
+  });
+}
+
+async function openInvitesPanel() {
+  currentPanel = { kind: 'invites' };
+  const res = await api('/api/invites');
+  const invites = res.ok ? res.data.invites : [];
+  openPanel('Convites', `
+    <p class="muted">Gere um link temporário para alguém visitar o escritório. O convidado anda pelo mapa, usa o chat e os emotes — sem acesso às suas tarefas nem às configurações.</p>
+    <form id="invite-form">
+      <label for="invite-label">Para quem é</label>
+      <input id="invite-label" type="text" maxlength="60" placeholder="Ex.: Maria da contabilidade">
+      <label for="invite-hours">Validade</label>
+      <select id="invite-hours">
+        <option value="2">2 horas</option>
+        <option value="24" selected>1 dia</option>
+        <option value="72">3 dias</option>
+        <option value="168">7 dias</option>
+      </select>
+      <button class="btn btn-primary btn-block" type="submit">Gerar link de convite</button>
+    </form>
+    <div id="invite-result"></div>
+    <h3>Convites ativos</h3>
+    ${invites.filter((i) => !i.revoked && i.expiresAt > Date.now()).length
+      ? invites.filter((i) => !i.revoked && i.expiresAt > Date.now()).map((i) => `
+        <div class="chat-msg"><small>${esc(i.label)} · expira ${new Date(i.expiresAt).toLocaleString('pt-BR')}</small>
+        <button class="btn btn-small btn-danger" data-revoke="${esc(i.id)}" type="button">Revogar</button></div>`).join('')
+      : '<p class="muted">Nenhum convite ativo.</p>'}
+  `);
+  $('#invite-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const created = await api('/api/invites', {
+      method: 'POST',
+      body: JSON.stringify({
+        action: 'create', label: $('#invite-label').value,
+        expiresHours: Number($('#invite-hours').value),
+      }),
+    });
+    if (created.ok) {
+      const url = `${window.location.origin}${created.data.path}`;
+      $('#invite-result').innerHTML = `<p class="invite-link">${esc(url)}</p>
+        <button class="btn btn-block" id="copy-invite" type="button">Copiar link</button>
+        ${created.data.configPending ? '<p class="auth-warning">Aviso: sem o GITHUB_TOKEN, este convite fica só na memória do servidor e pode cair num redeploy.</p>' : ''}`;
+      $('#copy-invite').addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(url); toast('Link copiado.'); } catch { toast(url); }
+      });
+    } else toast(created.data.message || 'Não consegui gerar o convite.', 'warn');
+  });
+  $('#panel-body').querySelectorAll('[data-revoke]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      await api('/api/invites', { method: 'POST', body: JSON.stringify({ action: 'revoke', id: btn.dataset.revoke }) });
+      toast('Convite revogado.');
+      openInvitesPanel();
+    });
+  });
+}
+
+function openRoomsPanel() {
+  currentPanel = { kind: 'rooms' };
+  const people = state.people.filter((p) => p.id !== state.myId);
+  openPanel('Salas e pessoas', `
+    <h3>Teleportar para uma sala</h3>
+    ${ROOMS.map((room) => `<button class="participant" type="button" data-teleport="${esc(room.id)}">
+      <span class="who"><strong>${esc(room.name)}</strong></span></button>`).join('')}
+    <h3>Pessoas no escritório agora (${people.length + 1})</h3>
+    ${people.length ? people.map((p) => `<div class="chat-msg">
+      <small>${esc(p.name)}${p.role === 'guest' ? ' · convidado' : ''}</small>
+      <button class="btn btn-small" data-follow="${esc(p.id)}" type="button">${state.followId === p.id ? 'Parar de seguir' : 'Seguir'}</button>
+      <button class="btn btn-small" data-private="${esc(p.id)}" type="button">Chat privado</button>
+    </div>`).join('') : '<p class="muted">Só você por aqui agora. Gere um convite para chamar alguém.</p>'}
+    <h3>Seguir um agente</h3>
+    <p class="muted">Toque num agente na lista de Participantes para andar até ele, ou siga a Ella:</p>
+    <button class="btn" data-follow="ella" type="button">${state.followId === 'ella' ? 'Parar de seguir a Ella' : 'Seguir a Ella'}</button>
+  `);
+  $('#panel-body').querySelectorAll('[data-teleport]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const room = ROOMS.find((r) => r.id === btn.dataset.teleport);
+      if (!room) return;
+      kaique.x = (room.x + Math.floor(room.w / 2)) * TILE;
+      kaique.y = (room.y + room.h - 2) * TILE;
+      kaique.path = [];
+      camera.x = kaique.x; camera.y = kaique.y;
+      closePanel();
+      heartbeat();
+    });
+  });
+  $('#panel-body').querySelectorAll('[data-follow]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.followId = state.followId === btn.dataset.follow ? null : btn.dataset.follow;
+      toast(state.followId ? 'Seguindo. Ande com as setas para parar.' : 'Parou de seguir.');
+      openRoomsPanel();
+    });
+  });
+  $('#panel-body').querySelectorAll('[data-private]').forEach((btn) => {
+    btn.addEventListener('click', () => openChatPanel('privado', btn.dataset.private));
+  });
+}
+
 /* ================= Autenticação e início ================= */
 
 function authError(message) {
@@ -1670,10 +1920,13 @@ function showAuth(mode) {
   $('#auth-screen').hidden = false;
   $('#setup-form').hidden = mode !== 'setup';
   $('#login-form').hidden = mode !== 'login';
+  $('#guest-form').hidden = mode !== 'guest';
   $('#setup-pending').hidden = true;
   $('#auth-subtitle').textContent = mode === 'setup'
     ? 'Primeiro acesso: defina a senha que vai proteger o seu escritório.'
-    : 'Olá, Kaique. Entre com a sua senha para abrir o escritório.';
+    : mode === 'guest'
+      ? 'Você foi convidado para visitar o escritório da Decode. Escolha seu nome e entre.'
+      : 'Olá, Kaique. Entre com a sua senha para abrir o escritório.';
   authError('');
 }
 
@@ -1689,8 +1942,16 @@ async function enterOffice() {
   camera.x = kaique.x;
   camera.y = kaique.y;
   camera.zoom = window.innerWidth < 720 ? 0.78 : 1.05;
+  if (isGuest()) {
+    for (const id of ['btn-tasks', 'btn-approvals', 'btn-meetings', 'btn-new-agent', 'btn-invites']) {
+      document.getElementById(id).hidden = true;
+    }
+    document.querySelector('.kaique-status strong').textContent = state.guestName || 'Convidado';
+    document.querySelector('.kaique-avatar').textContent = (state.guestName || 'C').slice(0, 1).toUpperCase();
+  }
   const ok = await loadOfficeData();
   if (!ok) return;
+  startSocial();
   if (state.configPending) {
     toast('Você entrou. Falta só configurar o GITHUB_TOKEN na Vercel para as tarefas salvarem no servidor (passo a passo no README).', 'warn');
   }
@@ -1758,6 +2019,29 @@ function bindAuth() {
     }
   });
 
+  $('#guest-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const token = new URLSearchParams(window.location.search).get('convite') || '';
+    const submit = e.target.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    const res = await api('/api/invites', {
+      method: 'POST',
+      body: JSON.stringify({
+        action: 'join', token,
+        name: $('#guest-name').value, shirt: $('#guest-shirt').value,
+      }),
+    });
+    submit.disabled = false;
+    if (res.ok) {
+      state.role = 'guest';
+      state.guestName = res.data.name;
+      window.history.replaceState({}, '', window.location.pathname);
+      enterOffice();
+    } else {
+      authError(res.data.message || 'Convite inválido ou expirado.');
+    }
+  });
+
   $('#login-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const submit = e.target.querySelector('button[type="submit"]');
@@ -1781,7 +2065,14 @@ async function init() {
   try {
     const res = await api('/api/auth');
     if (!res.ok) throw new Error('auth');
-    if (!res.data.passwordConfigured) showAuth('setup');
+    const inviteToken = new URLSearchParams(window.location.search).get('convite');
+    if (res.data.role === 'guest') {
+      state.role = 'guest';
+      state.guestName = res.data.guestName;
+      enterOffice();
+    } else if (inviteToken && res.data.passwordConfigured && !res.data.authenticated) {
+      showAuth('guest');
+    } else if (!res.data.passwordConfigured) showAuth('setup');
     else if (!res.data.authenticated) showAuth('login');
     else enterOffice();
   } catch {

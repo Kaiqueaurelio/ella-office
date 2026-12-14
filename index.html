@@ -31,6 +31,15 @@
       <p class="auth-note">É a senha que protege este escritório. Guarde bem: ela não fica escrita em lugar nenhum, só o hash dela é guardado.</p>
     </form>
 
+    <form id="guest-form" hidden>
+      <label for="guest-name">Seu nome</label>
+      <input id="guest-name" type="text" maxlength="40" required placeholder="Como você quer aparecer no escritório">
+      <label for="guest-shirt">Cor da sua roupa</label>
+      <input id="guest-shirt" type="color" value="#2e8b6e">
+      <button type="submit" class="btn btn-primary btn-block">Entrar como convidado</button>
+      <p class="auth-note">Você entra só para visitar: andar pelo mapa, conversar no chat e mandar emotes. Tarefas e configurações são só do Kaique.</p>
+    </form>
+
     <form id="login-form" hidden>
       <label for="login-password">Sua senha</label>
       <input id="login-password" type="password" autocomplete="current-password" required placeholder="Senha do escritório">
@@ -94,6 +103,15 @@
       <div id="panel-body" class="panel-body"></div>
     </aside>
 
+    <div id="emotes" class="emotes" aria-label="Emotes">
+      <button type="button" data-emote="👋" title="Acenar">👋</button>
+      <button type="button" data-emote="❤️" title="Coração">❤️</button>
+      <button type="button" data-emote="👍" title="Joinha">👍</button>
+      <button type="button" data-emote="🎉" title="Comemorar">🎉</button>
+      <button type="button" data-emote="🤔" title="Pensando">🤔</button>
+      <button type="button" data-emote="☕" title="Café">☕</button>
+    </div>
+
     <div id="toast" class="toast" role="status" hidden></div>
   </main>
 
@@ -114,6 +132,9 @@
       <button id="btn-approvals" class="btn" type="button">Aprovações <span id="approvals-count" class="badge" hidden>0</span></button>
       <button id="btn-meetings" class="btn" type="button">Reuniões</button>
       <button id="btn-new-agent" class="btn" type="button">Cadastrar agente</button>
+      <button id="btn-chat" class="btn" type="button">Chat <span id="chat-count" class="badge" hidden>0</span></button>
+      <button id="btn-rooms" class="btn" type="button">Salas</button>
+      <button id="btn-invites" class="btn" type="button">Convites</button>
     </nav>
     <div class="zoom-controls">
       <button id="zoom-out" class="btn btn-small" type="button" aria-label="Diminuir zoom">−</button>

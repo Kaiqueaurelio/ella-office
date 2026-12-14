@@ -158,6 +158,22 @@ label { display: block; font-weight: 600; font-size: 13px; margin: 14px 0 6px; }
 .stage { position: relative; flex: 1; min-height: 0; background: #20301f; }
 #map { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 
+.emotes {
+  position: absolute; right: 12px; bottom: 64px; z-index: 10;
+  display: flex; flex-direction: column; gap: 6px;
+}
+.emotes button {
+  width: 42px; height: 42px; border-radius: 50%; border: 0; cursor: pointer;
+  background: rgba(255,255,255,.94); font-size: 20px;
+  box-shadow: 0 6px 18px rgba(0,0,0,.28);
+}
+.chat-list { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; max-height: 46vh; overflow: auto; }
+.chat-msg { background: #f2f5fb; border-radius: 12px; padding: 8px 11px; font-size: 14px; }
+.chat-msg.mine { background: #e2f4e8; align-self: flex-end; }
+.chat-msg small { color: var(--muted); display: block; margin-bottom: 2px; }
+.chat-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.invite-link { word-break: break-all; background: #f2f5fb; border-radius: 10px; padding: 10px; font-size: 13px; }
+
 .prompt {
   position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%);
   background: rgba(11,30,58,.92); color: #fff;

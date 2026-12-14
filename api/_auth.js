@@ -77,6 +77,7 @@ function sign(payloadB64, passwordHash) {
 
 export function createSessionCookie(req, passwordHash) {
   const payload = Buffer.from(JSON.stringify({
+    role: 'owner',
     iat: Date.now(),
     exp: Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000,
   })).toString('base64url');
@@ -113,6 +114,8 @@ export async function isAuthenticated(req) {
   if (a.length !== b.length || !timingSafeEqual(a, b)) return false;
   try {
     const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    // Convidado NÃO é dono: tarefas, aprovações e configurações ficam fora.
+    if (data.role === 'guest') return false;
     return typeof data.exp === 'number' && data.exp > Date.now();
   } catch {
     return false;
@@ -153,4 +156,68 @@ export async function readBody(req) {
 
 export function cleanString(value, max = 500) {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
+}
+
+/* ===== Sessões com papel (dono / convidado) ===== */
+
+export function createGuestCookie(req, passwordHash, guest) {
+  const payload = Buffer.from(JSON.stringify({
+    role: 'guest',
+    guestId: guest.guestId,
+    inviteId: guest.inviteId,
+    name: guest.name,
+    appearance: guest.appearance,
+    iat: Date.now(),
+    exp: guest.exp,
+  })).toString('base64url');
+  const value = `${payload}.${sign(payload, passwordHash)}`;
+  const proto = req.headers['x-forwarded-proto'] || '';
+  const secure = proto.includes('https') ? '; Secure' : '';
+  const maxAge = Math.max(60, Math.floor((guest.exp - Date.now()) / 1000));
+  return `${COOKIE_NAME}=${value}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${maxAge}${secure}`;
+}
+
+// Retorna { role: 'owner' } ou { role:'guest', guestId, inviteId, name,
+// appearance } ou null. Sessões antigas sem papel são do dono.
+export async function getSession(req) {
+  const hash = await getPasswordHash();
+  if (!hash) return null;
+  const value = parseCookies(req)[COOKIE_NAME];
+  if (!value) return null;
+  const [payload, signature] = value.split('.');
+  if (!payload || !signature) return null;
+  const expected = sign(payload, hash);
+  const a = Buffer.from(signature);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  try {
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (typeof data.exp !== 'number' || data.exp <= Date.now()) return null;
+    if (data.role === 'guest') {
+      return {
+        role: 'guest', guestId: data.guestId, inviteId: data.inviteId,
+        name: data.name, appearance: data.appearance,
+      };
+    }
+    return { role: 'owner', name: 'Kaique' };
+  } catch {
+    return null;
+  }
+}
+
+export async function requireOwner(req, res) {
+  const session = await getSession(req);
+  if (session && session.role === 'owner') return session;
+  sendJson(res, 403, {
+    error: 'owner_only',
+    message: 'Isso é só para o Kaique. Convidados veem o mapa, o chat e os emotes.',
+  });
+  return null;
+}
+
+export async function requireSession(req, res) {
+  const session = await getSession(req);
+  if (session) return session;
+  sendJson(res, 401, { error: 'unauthorized', message: 'Faça login ou entre por um convite.' });
+  return null;
 }

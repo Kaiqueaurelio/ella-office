@@ -1,7 +1,7 @@
 // /api/agents — agentes do escritório em data/agents.json no repositório.
 // Sem arquivo ou sem token, devolve a semente embutida (marcando
 // configPending quando falta o token). Escrita sem token = 503.
-import { requireAuth, sendJson, readBody, cleanString } from './_auth.js';
+import { requireSession, requireOwner, sendJson, readBody, cleanString } from './_auth.js';
 import { tokenConfigured, getFile, putFile } from './_github.js';
 import { SEED_AGENTS } from './_seed.js';
 
@@ -64,7 +64,8 @@ async function saveAgents(agents, sha, message) {
 
 export default async function handler(req, res) {
   try {
-    if (!(await requireAuth(req, res))) return;
+    const session = await requireSession(req, res);
+    if (!session) return;
 
     if (req.method === 'GET') {
       const { agents, source } = await loadAgents();
@@ -73,6 +74,7 @@ export default async function handler(req, res) {
       });
     }
 
+    if (!(await requireOwner(req, res))) return;
     if (req.method === 'POST' || req.method === 'PUT') {
       const body = await readBody(req);
       const agent = sanitizeAgent(body, req.method === 'PUT' ? cleanString(body.id, 60) : null);

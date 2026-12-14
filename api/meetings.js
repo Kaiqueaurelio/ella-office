@@ -1,7 +1,7 @@
 // /api/meetings — histórico de reuniões em data/meetings.json.
 // Sem token, a leitura devolve lista vazia com configPending e a escrita
 // responde 503 (o frontend guarda no navegador e avisa que não sincronizou).
-import { requireAuth, sendJson, readBody, cleanString } from './_auth.js';
+import { requireSession, requireOwner, sendJson, readBody, cleanString } from './_auth.js';
 import { tokenConfigured, getFile, putFile } from './_github.js';
 
 const FILE = 'data/meetings.json';
@@ -49,12 +49,19 @@ function configPending(res) {
 
 export default async function handler(req, res) {
   try {
-    if (!(await requireAuth(req, res))) return;
+    const session = await requireSession(req, res);
+    if (!session) return;
 
     if (req.method === 'GET') {
       const { meetings } = await loadMeetings();
-      return sendJson(res, 200, { meetings, configPending: !tokenConfigured() });
+      // Sala privada: convidado fora da reunião não vê pauta nem decisões.
+      const visible = session.role === 'owner' ? meetings : meetings.map((m) => ({
+        id: m.id, title: 'Reunião em andamento', status: m.status,
+        participants: m.participants, decisions: [], agenda: '',
+      }));
+      return sendJson(res, 200, { meetings: visible, configPending: !tokenConfigured() });
     }
+    if (!(await requireOwner(req, res))) return;
 
     if (req.method === 'POST' || req.method === 'PUT') {
       const body = await readBody(req);

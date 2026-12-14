@@ -1,7 +1,7 @@
 // /api/auth — status, primeiro acesso (setup), login e logout.
 import {
   hashPassword, verifyPassword, getPasswordHash, rememberPasswordHash,
-  createSessionCookie, clearSessionCookie, isAuthenticated,
+  createSessionCookie, clearSessionCookie, isAuthenticated, getSession,
   sendJson, readBody, cleanString,
 } from './_auth.js';
 import { tokenConfigured, getFile, putFile } from './_github.js';
@@ -10,9 +10,12 @@ export default async function handler(req, res) {
   try {
     if (req.method === 'GET') {
       const hash = await getPasswordHash();
+      const session = hash ? await getSession(req) : null;
       return sendJson(res, 200, {
         passwordConfigured: Boolean(hash),
-        authenticated: hash ? await isAuthenticated(req) : false,
+        authenticated: Boolean(session && session.role === 'owner'),
+        role: session ? session.role : null,
+        guestName: session && session.role === 'guest' ? session.name : null,
         tokenConfigured: tokenConfigured(),
       });
     }
