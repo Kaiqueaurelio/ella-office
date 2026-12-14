@@ -167,6 +167,9 @@ label { display: block; font-weight: 600; font-size: 13px; margin: 14px 0 6px; }
   background: rgba(255,255,255,.94); font-size: 20px;
   box-shadow: 0 6px 18px rgba(0,0,0,.28);
 }
+.whiteboard { width: 100%; border: 2px solid #c9d4e8; border-radius: 12px; background: #fff; touch-action: none; cursor: crosshair; }
+.post-row { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; }
+.shortcut-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(130px,1fr)); gap: 8px; }
 .chat-list { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; max-height: 46vh; overflow: auto; }
 .chat-msg { background: #f2f5fb; border-radius: 12px; padding: 8px 11px; font-size: 14px; }
 .chat-msg.mine { background: #e2f4e8; align-self: flex-end; }

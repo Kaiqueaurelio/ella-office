@@ -867,6 +867,18 @@ function bindInput() {
       openAgentPanel(clicked.a.id);
       return;
     }
+    const furnitureHit = furniture.find((f) => ['board', 'meeting-table', 'sofa', 'counter'].includes(f.type)
+      && world.x >= f.x * TILE && world.x <= (f.x + f.w) * TILE
+      && world.y >= f.y * TILE - 14 && world.y <= (f.y + f.h) * TILE);
+    if (furnitureHit) {
+      if (furnitureHit.type === 'board') openObjectsPanel('quadro');
+      else if (furnitureHit.type === 'meeting-table') {
+        if (isGuest()) toast('A mesa de reunião é privada durante a reunião. Use o Chat para falar com quem está presente.');
+        else openMeetingsPanel();
+      } else if (furnitureHit.type === 'counter') openObjectsPanel('atalhos');
+      else openObjectsPanel('mural');
+      return;
+    }
     kaique.path = findPath(kaique.x, kaique.y, world.x, world.y);
     state.pendingOpenAgentId = null;
   });
@@ -1666,6 +1678,7 @@ function bindHud() {
   $('#btn-chat').addEventListener('click', () => openChatPanel());
   $('#btn-rooms').addEventListener('click', openRoomsPanel);
   $('#btn-invites').addEventListener('click', openInvitesPanel);
+  $('#btn-objects').addEventListener('click', () => openObjectsPanel());
   $('#ella-hud').addEventListener('click', () => openAgentPanel('ella'));
 
   const statusSelect = $('#kaique-status');
@@ -1708,6 +1721,157 @@ function bindHud() {
   });
 }
 
+
+
+/* ================= Objetos interativos ================= */
+
+async function loadBoards() {
+  const res = await api('/api/boards');
+  return res.ok ? res.data.boards : null;
+}
+
+async function saveBoards(patch) {
+  const res = await api('/api/boards', { method: 'POST', body: JSON.stringify(patch) });
+  if (!res.ok) toast(res.data.message || 'Não consegui salvar.', 'warn');
+  else if (res.data.configPending) toast('Salvo só na memória do servidor: falta o GITHUB_TOKEN para persistir no repositório.', 'warn');
+  else toast('Salvo.');
+  return res;
+}
+
+async function openObjectsPanel(section = 'quadro') {
+  currentPanel = { kind: 'objects', section };
+  const boards = await loadBoards();
+  if (!boards) return toast('Não consegui carregar os objetos.', 'warn');
+  const owner = !isGuest();
+  const tabs = [['quadro', 'Quadro branco'], ['mural', 'Mural'], ['agenda', 'Agenda do dia'], ['posts', 'TV de posts'], ['atalhos', 'Atalhos']];
+  let body = `<div class="chat-tabs">${tabs.map(([id, label]) =>
+    `<button class="btn btn-small ${id === section ? 'btn-primary' : ''}" data-object-tab="${id}" type="button">${label}</button>`).join('')}</div>`;
+
+  if (section === 'quadro') {
+    body += boards.whiteboard.private
+      ? '<p class="muted">O quadro está ligado a uma reunião em andamento e é privado para os participantes.</p>'
+      : `<p class="muted">Quadro da sala de reunião${boards.whiteboard.meetingId ? ' (ligado à reunião ativa)' : ''}. ${owner ? 'Desenhe, escreva e salve.' : 'Você pode ver o que foi registrado.'}</p>
+        <canvas id="whiteboard" class="whiteboard" width="520" height="300"></canvas>
+        ${owner ? `<label for="wb-text">Anotação do quadro</label>
+          <textarea id="wb-text" rows="3" maxlength="4000">${esc(boards.whiteboard.text)}</textarea>
+          <div class="actions">
+            <button class="btn" id="wb-clear" type="button">Apagar desenho</button>
+            <button class="btn btn-primary" id="wb-save" type="button">Salvar quadro</button>
+          </div>` : `<p>${esc(boards.whiteboard.text) || '<span class="muted">Sem anotação.</span>'}</p>`}`;
+  } else if (section === 'mural') {
+    body += owner
+      ? `<label for="notices-text">Avisos do escritório</label>
+         <textarea id="notices-text" rows="7" maxlength="4000" placeholder="Escreva os avisos que todo mundo deve ver…">${esc(boards.notices)}</textarea>
+         <button class="btn btn-primary btn-block" id="notices-save" type="button">Salvar mural</button>`
+      : `<p>${esc(boards.notices) || '<span class="muted">Nenhum aviso no mural.</span>'}</p>`;
+  } else if (section === 'agenda') {
+    const today = new Date().toDateString();
+    const todaysMeetings = state.meetings.filter((m) =>
+      new Date(m.createdAt).toDateString() === today || m.status === 'em_andamento' || m.status === 'agendada');
+    const openTasks = state.tasks.filter((t) => t.status !== 'concluida');
+    body += `<h3>Reuniões de hoje / agendadas</h3>
+      ${todaysMeetings.length ? todaysMeetings.map((m) => `<div class="chat-msg"><small>${esc(m.status)}</small>${esc(m.title)}</div>`).join('')
+        : '<p class="muted">Nenhuma reunião registrada para hoje.</p>'}
+      <h3>Tarefas abertas (${openTasks.length})</h3>
+      ${isGuest() ? '<p class="muted">Tarefas são só do Kaique.</p>'
+        : openTasks.length ? openTasks.slice(0, 20).map((t) => `<div class="chat-msg"><small>${esc(t.agentName)} · ${esc(t.status)}</small>${esc(t.title)}</div>`).join('')
+        : '<p class="muted">Nenhuma tarefa aberta registrada.</p>'}
+      <p class="muted">A agenda vem só de reuniões e tarefas reais registradas — nada inventado.</p>`;
+  } else if (section === 'posts') {
+    body += `${boards.posts.length ? boards.posts.map((post) => `<div class="chat-msg post-row">
+        <span><small>${esc(post.when)} · ${esc(post.channel)} · ${esc(post.status)}</small>${esc(post.title)}</span>
+        ${owner ? `<button class="btn btn-small btn-danger" data-del-post="${esc(post.id)}" type="button">Remover</button>` : ''}
+      </div>`).join('') : '<p class="muted">Nenhum post programado registrado no painel.</p>'}
+      ${owner ? `<form id="post-form">
+        <label for="post-title">Post</label><input id="post-title" maxlength="160" required placeholder="Tema do post">
+        <label for="post-when">Quando</label><input id="post-when" maxlength="60" placeholder="Ex.: amanhã 18h30">
+        <label for="post-channel">Canal</label><input id="post-channel" maxlength="40" placeholder="Instagram, LinkedIn…">
+        <button class="btn btn-primary btn-block" type="submit">Adicionar ao painel</button>
+      </form>` : ''}`;
+  } else {
+    const links = boards.links || {};
+    body += `<div class="shortcut-grid">
+      ${links.instagram ? `<a class="btn" href="${esc(links.instagram)}" target="_blank" rel="noopener">Instagram</a>` : ''}
+      ${links.whatsapp ? `<a class="btn" href="${esc(links.whatsapp)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
+      ${links.catalog ? `<a class="btn" href="${esc(links.catalog)}" target="_blank" rel="noopener">Catálogo</a>` : ''}
+      </div>
+      ${owner ? `<form id="links-form">
+        <label for="link-instagram">Instagram</label><input id="link-instagram" value="${esc(links.instagram || '')}">
+        <label for="link-whatsapp">WhatsApp</label><input id="link-whatsapp" value="${esc(links.whatsapp || '')}">
+        <label for="link-catalog">Catálogo</label><input id="link-catalog" value="${esc(links.catalog || '')}" placeholder="https://…">
+        <button class="btn btn-primary btn-block" type="submit">Salvar atalhos</button>
+      </form>` : ''}`;
+  }
+
+  openPanel('Objetos do escritório', body);
+  $('#panel-body').querySelectorAll('[data-object-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => openObjectsPanel(btn.dataset.objectTab));
+  });
+
+  const wb = $('#whiteboard');
+  if (wb) {
+    const wctx = wb.getContext('2d');
+    let strokes = structuredClone(boards.whiteboard.strokes || []);
+    const redraw = () => {
+      wctx.fillStyle = '#fff'; wctx.fillRect(0, 0, wb.width, wb.height);
+      wctx.lineWidth = 3; wctx.lineCap = 'round';
+      for (const stroke of strokes) {
+        wctx.strokeStyle = stroke.color; wctx.beginPath();
+        stroke.points.forEach(([x, y], i) => {
+          const px = x * wb.width; const py = y * wb.height;
+          if (i === 0) wctx.moveTo(px, py); else wctx.lineTo(px, py);
+        });
+        wctx.stroke();
+      }
+    };
+    redraw();
+    if (owner) {
+      let drawing = null;
+      const point = (e) => {
+        const rect = wb.getBoundingClientRect();
+        return [(e.clientX - rect.left) / rect.width, (e.clientY - rect.top) / rect.height];
+      };
+      wb.addEventListener('pointerdown', (e) => { drawing = { color: '#16233c', points: [point(e)] }; strokes.push(drawing); wb.setPointerCapture(e.pointerId); });
+      wb.addEventListener('pointermove', (e) => { if (drawing) { drawing.points.push(point(e)); redraw(); } });
+      wb.addEventListener('pointerup', () => { drawing = null; });
+      $('#wb-clear').addEventListener('click', () => { strokes = []; redraw(); });
+      $('#wb-save').addEventListener('click', async () => {
+        await saveBoards({ whiteboard: {
+          text: $('#wb-text').value, strokes,
+          meetingId: state.activeMeetingId || null,
+        } });
+      });
+    }
+  }
+  const noticesSave = $('#notices-save');
+  if (noticesSave) noticesSave.addEventListener('click', () => saveBoards({ notices: $('#notices-text').value }));
+  const postForm = $('#post-form');
+  if (postForm) postForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const posts = [...boards.posts, {
+      id: `post-${Date.now()}`, title: $('#post-title').value,
+      when: $('#post-when').value, channel: $('#post-channel').value, status: 'programado',
+    }];
+    await saveBoards({ posts });
+    openObjectsPanel('posts');
+  });
+  $('#panel-body').querySelectorAll('[data-del-post]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      await saveBoards({ posts: boards.posts.filter((p) => p.id !== btn.dataset.delPost) });
+      openObjectsPanel('posts');
+    });
+  });
+  const linksForm = $('#links-form');
+  if (linksForm) linksForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    await saveBoards({ links: {
+      instagram: $('#link-instagram').value,
+      whatsapp: $('#link-whatsapp').value,
+      catalog: $('#link-catalog').value,
+    } });
+    openObjectsPanel('atalhos');
+  });
+}
 
 /* ================= Presença, chat, emotes e convites ================= */
 
