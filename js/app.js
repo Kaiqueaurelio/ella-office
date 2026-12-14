@@ -1102,6 +1102,12 @@ function taskCardHtml(task, { showAgent = true } = {}) {
       ${task.description ? `<p class="muted">${esc(task.description)}</p>` : ''}
       ${task.result ? `<p><strong>Resultado:</strong> ${esc(task.result)}</p>` : ''}
       <div class="actions">${actions.join('')}</div>
+      ${task.status !== 'concluida' && !isGuest() ? `<div class="actions">
+        <select data-transfer-select="${task.id}" aria-label="Passar para outro agente">
+          ${state.agents.map((a) => `<option value="${esc(a.id)}" ${a.id === task.agentId ? 'selected' : ''}>${esc(a.name)} · ${esc(a.department)}</option>`).join('')}
+        </select>
+        <button class="btn btn-small" data-transfer="${task.id}" type="button">Passar tarefa</button>
+      </div>` : ''}
     </article>`;
 }
 
@@ -1144,6 +1150,29 @@ function bindTaskButtons(container) {
   container.querySelectorAll('[data-task-action]').forEach((btn) => {
     btn.addEventListener('click', () => handleTaskAction(btn.dataset.taskAction, btn.dataset.id, btn));
   });
+  container.querySelectorAll('[data-transfer]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const select = container.querySelector(`[data-transfer-select="${btn.dataset.transfer}"]`);
+      const agent = state.agents.find((a) => a.id === (select && select.value));
+      if (!agent) return;
+      btn.disabled = true;
+      const res = await api('/api/tasks', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          id: Number(btn.dataset.transfer), agentId: agent.id,
+          agentName: agent.name, department: agent.department,
+        }),
+      });
+      if (res.ok) {
+        toast(`Tarefa passada para ${agent.name}. Pela autorização geral, qualquer agente pode assumir.`);
+        await refreshTasks();
+        reopenCurrentPanel();
+      } else {
+        toast(res.data.message || 'Não consegui passar a tarefa.', 'warn');
+        btn.disabled = false;
+      }
+    });
+  });
 }
 
 function configPendingNotice() {
@@ -1179,6 +1208,7 @@ function openAgentPanel(agentId, keepScroll = false) {
       <div>
         <span class="tag">${esc(agent.department)}</span>
         <span class="tag ${status === 'aguardando' ? 'warn' : status === 'trabalhando' ? 'blue' : 'ok'}">${STATUS_INFO[status].label}</span>
+        <span class="tag ok" title="Autorização geral do Kaique em 14/12/2026">✓ autorizado para qualquer tarefa</span>
         ${agent.localOnly ? '<span class="tag warn">só neste navegador</span>' : ''}
         <p style="margin:8px 0 0">${esc(agent.role)}</p>
       </div>
@@ -1194,6 +1224,10 @@ function openAgentPanel(agentId, keepScroll = false) {
       <input id="task-title" type="text" required maxlength="200" placeholder="O que precisa ser feito?">
       <label for="task-desc">Descrição</label>
       <textarea id="task-desc" rows="3" maxlength="4000" placeholder="Detalhes, contexto, prazo…"></textarea>
+      <label for="task-department">Departamento da tarefa (qualquer um: autorização geral)</label>
+      <select id="task-department">
+        ${DEPARTMENTS.map((d) => `<option value="${esc(d)}" ${d === agent.department ? 'selected' : ''}>${esc(d)}</option>`).join('')}
+      </select>
       <label for="task-priority">Prioridade</label>
       <select id="task-priority">
         <option value="baixa">Baixa</option>
@@ -1229,7 +1263,7 @@ function openAgentPanel(agentId, keepScroll = false) {
         priority: $('#task-priority').value,
         agentId: agent.id,
         agentName: agent.name,
-        department: agent.department,
+        department: $('#task-department') ? $('#task-department').value : agent.department,
       }),
     });
     if (res.status === 201) {
@@ -1258,6 +1292,7 @@ function openTasksPanel() {
   openPanel('Tarefas do escritório', `
     ${configPendingNotice()}
     <p class="muted">As tarefas são Issues do GitHub: é essa fila que a Ella lê e executa. O status aqui vem direto das Issues.</p>
+    <div class="notice"><strong>Autorização geral (14/12/2026):</strong> todos os agentes podem fazer qualquer tipo de tarefa, não só as do departamento deles — a Ella coordena e executa em nome do agente. Continuam precisando do ok do Kaique: senha/código de verificação, gasto, publicação ou mensagem externa fora das autorizações combinadas e compromissos.</div>
     <div class="row-actions" style="margin:0 0 14px">
       <button id="refresh-tasks" class="btn btn-small" type="button">Atualizar agora</button>
     </div>
@@ -2046,7 +2081,22 @@ function openRoomsPanel() {
     <h3>Seguir um agente</h3>
     <p class="muted">Toque num agente na lista de Participantes para andar até ele, ou siga a Ella:</p>
     <button class="btn" data-follow="ella" type="button">${state.followId === 'ella' ? 'Parar de seguir a Ella' : 'Seguir a Ella'}</button>
+    <h3>Personalização</h3>
+    <label for="my-shirt">Cor da sua roupa</label>
+    <input id="my-shirt" type="color" value="${esc(kaique.appearance.shirt)}">
+    <label for="room-rug">Cor do tapete da Diretoria</label>
+    <input id="room-rug" type="color" value="${esc(readLocal('ella-office:rug', '#b9a7e6'))}">
   `);
+  $('#my-shirt').addEventListener('input', (e) => {
+    kaique.appearance.shirt = e.target.value;
+    writeLocal('ella-office:shirt', e.target.value);
+    heartbeat();
+  });
+  $('#room-rug').addEventListener('input', (e) => {
+    writeLocal('ella-office:rug', e.target.value);
+    const dir = ROOMS.find((r) => r.id === 'diretoria');
+    if (dir) dir.rug = e.target.value;
+  });
   $('#panel-body').querySelectorAll('[data-teleport]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const room = ROOMS.find((r) => r.id === btn.dataset.teleport);
@@ -2105,6 +2155,11 @@ async function enterOffice() {
   }
   camera.x = kaique.x;
   camera.y = kaique.y;
+  const savedShirt = readLocal('ella-office:shirt', null);
+  if (savedShirt) kaique.appearance.shirt = savedShirt;
+  const savedRug = readLocal('ella-office:rug', null);
+  const dirRoom = ROOMS.find((r) => r.id === 'diretoria');
+  if (savedRug && dirRoom) dirRoom.rug = savedRug;
   camera.zoom = window.innerWidth < 720 ? 0.78 : 1.05;
   if (isGuest()) {
     for (const id of ['btn-tasks', 'btn-approvals', 'btn-meetings', 'btn-new-agent', 'btn-invites']) {

@@ -1,0 +1,26 @@
+[
+  {
+    "id": "coordenadora",
+    "name": "Coordenadora",
+    "department": "Diretoria",
+    "role": "Coordena a equipe, preside reuniões e traz aprovações.",
+    "balloon": "coordena",
+    "appearance": { "shirt": "#7a3b8f", "hair": "#2b1a12", "skin": "#c98a5e", "hairStyle": "longo" }
+  },
+  {
+    "id": "atendente",
+    "name": "Atendente",
+    "department": "Atendimento e Vendas",
+    "role": "Responde clientes e encaminha pedidos.",
+    "balloon": "atende",
+    "appearance": { "shirt": "#2e8b6e", "hair": "#17110d", "skin": "#8a5a3b", "hairStyle": "cacheado" }
+  },
+  {
+    "id": "criadora",
+    "name": "Criadora",
+    "department": "Marketing e Conteúdo",
+    "role": "Cria posts, roteiros e vídeos.",
+    "balloon": "posts",
+    "appearance": { "shirt": "#c94f6d", "hair": "#6e3418", "skin": "#f0c39a", "hairStyle": "coque" }
+  }
+]

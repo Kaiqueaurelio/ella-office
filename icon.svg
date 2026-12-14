@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#0b1e3a"/>
+  <circle cx="256" cy="196" r="92" fill="#f2c9a4"/>
+  <path d="M164 196c0-78 42-128 92-128s92 50 92 128c0 58-22 104-44 128-8-52-20-78-48-78s-40 26-48 78c-22-24-44-70-44-128z" fill="#c33d1e"/>
+  <rect x="176" y="316" width="160" height="96" rx="28" fill="#2e8b6e"/>
+  <text x="256" y="474" font-family="Arial, sans-serif" font-size="54" font-weight="800" fill="#22d3ee" text-anchor="middle">Ella Office</text>
+</svg>

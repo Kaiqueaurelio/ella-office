@@ -212,3 +212,79 @@ scrypt dela. Não existe senha padrão nem senha no código.
   `node scripts/hash-password.mjs "nova-senha"` e atualize
   `SITE_PASSWORD_HASH` na Vercel (ou o `passwordHash` em `data/config.json`),
   depois faça um novo deploy. Sessões antigas deixam de valer.
+
+## Autorização geral dos agentes
+
+Em 14/12/2026 o Kaique autorizou: **todos os agentes podem fazer qualquer
+tipo de tarefa**, não só as do departamento deles. Qualquer agente pode
+receber tarefa de qualquer departamento (no cadastro, na transferência e
+pelo chat), com selo “autorizado” no painel. A Ella coordena e executa em
+nome do agente. Continuam precisando do ok do Kaique: senha/código de
+verificação, gasto, publicação ou mensagem externa fora das autorizações
+combinadas e compromissos.
+
+## Presença, chat, convidados e objetos
+
+- **Convites**: o Kaique gera link temporário (expira, revogável) no botão
+  Convites. O convidado escolhe nome/cor, anda pelo mapa, vê quem está
+  presente, usa chat (geral, quem está perto, privado) e emotes — sem
+  acesso a tarefas, aprovações ou configurações.
+- **Presença ao vivo**: heartbeat + polling curto no próprio backend
+  (grátis, sem serviço externo). Só aparece quem está conectado de
+  verdade; a presença expira em 15 segundos sem heartbeat. Limite sincero:
+  em serverless, instâncias diferentes podem demorar alguns segundos para
+  enxergar a mesma presença.
+- **Chat** persistente em `data/chat.json` no repositório privado.
+  Mensagem para um agente continua virando tarefa real na fila da Ella,
+  sem resposta simulada.
+- **Objetos clicáveis**: quadro branco desenhável da sala de reunião
+  (privado durante reunião ativa), mural de avisos, agenda do dia vinda
+  de reuniões/tarefas reais, TV de posts programados editável e atalhos
+  (Instagram, WhatsApp, catálogo). Estado em `data/boards.json`.
+- **PWA**: instalável no celular (manifest + service worker só do app
+  shell; `/api` nunca entra em cache).
+
+## Deploy em 1 clique
+
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/Kaiqueaurelio/ella-office)
+
+Depois do deploy, configure `GITHUB_TOKEN` (fine-grained, só deste
+repositório, Issues + Contents read/write) em Settings → Environment
+Variables e defina a senha no primeiro acesso. Veja `.env.example`.
+
+## Checklist antes de abrir o repositório (open source)
+
+O código já está pronto (licença MIT, README PT+EN, CONTRIBUTING,
+`.env.example`, semente genérica em `data/example-agents.json`), mas
+**não torne público este repositório da instância** sem antes:
+
+- [ ] Remover `data/config.json` (hash da senha), `data/invites.json`,
+      `data/chat.json`, `data/boards.json` e `data/meetings.json` reais.
+- [ ] Trocar `data/agents.json` e `js/agents-seed.js` pela semente
+      genérica de exemplo.
+- [ ] Remover a foto real da Ella (`js/ella-avatar.js`) ou confirmar o
+      direito de uso da imagem.
+- [ ] Remover links/números reais dos atalhos em `data/boards.json`.
+- [ ] Fechar/apagar Issues de tarefas reais e revogar o `GITHUB_TOKEN`.
+- [ ] Conferir histórico de commits por segredos antes de publicar
+      (se houver, recomece o histórico num repositório novo).
+
+---
+
+## English
+
+**Ella Office — an open-source virtual office for AI agent teams.**
+
+A 2D top-down pixel-art office you walk around in: meet agents by
+proximity, delegate real tasks (stored as GitHub Issues and executed by a
+coordinating agent), hold meetings around the director's table, invite
+guests with temporary links, chat (global / nearby / private), send
+emotes, and use interactive objects (whiteboard, notice board, daily
+agenda, scheduled-posts TV, shortcuts). Installable PWA. Zero npm
+dependencies; serverless backend on Vercel; GitHub is the database.
+
+This repository is the live **Decode Analytics** instance (Ella Ribeiro
+directing 31 agents) and stays private while it holds the real task
+queue. See the checklist above before open-sourcing an instance, and
+`CONTRIBUTING.md` to run it locally (`npm run dev`, Node 18+).
+License: MIT.
