@@ -1,0 +1,18 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "cleanUrls": true,
+  "headers": [
+    {
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ],
+      "source": "/api/(.*)"
+    }
+  ],
+  "outputDirectory": ".",
+  "buildCommand": "npm run build",
+  "installCommand": "echo sem dependencias"
+}

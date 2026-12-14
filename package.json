@@ -1,0 +1,17 @@
+{
+  "description": "Ella Office — escritório virtual open source para equipes de agentes de IA: mapa 2D, agentes, tarefas via GitHub Issues e reuniões.",
+  "engines": {
+    "node": ">=18"
+  },
+  "name": "ella-office",
+  "private": true,
+  "scripts": {
+    "build": "node scripts/check.mjs",
+    "dev": "node scripts/dev-server.mjs",
+    "hash": "node scripts/hash-password.mjs",
+    "start": "node scripts/dev-server.mjs",
+    "test": "node scripts/check.mjs"
+  },
+  "type": "module",
+  "version": "1.0.0"
+}

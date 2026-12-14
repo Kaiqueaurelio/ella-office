@@ -1,0 +1,104 @@
+// /api/auth — status, primeiro acesso (setup), login e logout.
+import {
+  hashPassword, verifyPassword, getPasswordHash, rememberPasswordHash,
+  createSessionCookie, clearSessionCookie, isAuthenticated,
+  sendJson, readBody, cleanString,
+} from './_auth.js';
+import { tokenConfigured, getFile, putFile } from './_github.js';
+
+export default async function handler(req, res) {
+  try {
+    if (req.method === 'GET') {
+      const hash = await getPasswordHash();
+      return sendJson(res, 200, {
+        passwordConfigured: Boolean(hash),
+        authenticated: hash ? await isAuthenticated(req) : false,
+        tokenConfigured: tokenConfigured(),
+      });
+    }
+
+    if (req.method !== 'POST') {
+      return sendJson(res, 405, { error: 'method_not_allowed' });
+    }
+
+    const body = await readBody(req);
+    const action = cleanString(body.action, 20);
+
+    if (action === 'logout') {
+      return sendJson(res, 200, { ok: true }, { 'Set-Cookie': clearSessionCookie() });
+    }
+
+    if (action === 'setup') {
+      const existing = await getPasswordHash();
+      if (existing) {
+        return sendJson(res, 409, {
+          error: 'already_configured',
+          message: 'A senha já está configurada. Faça login.',
+        });
+      }
+      const password = typeof body.password === 'string' ? body.password : '';
+      if (password.length < 8) {
+        return sendJson(res, 400, {
+          error: 'weak_password',
+          message: 'A senha precisa ter pelo menos 8 caracteres.',
+        });
+      }
+      const hash = await hashPassword(password);
+
+      if (tokenConfigured()) {
+        try {
+          const current = await getFile('data/config.json');
+          let config = {};
+          if (current) {
+            try { config = JSON.parse(current.content || '{}'); } catch { config = {}; }
+          }
+          config.passwordHash = hash;
+          config.passwordSetAt = new Date().toISOString();
+          await putFile(
+            'data/config.json',
+            JSON.stringify(config, null, 2) + '\n',
+            'Configura a senha do Escritório de IA (hash scrypt)',
+            current ? current.sha : undefined,
+          );
+          rememberPasswordHash(hash);
+          return sendJson(res, 200, { ok: true, savedTo: 'repo' }, {
+            'Set-Cookie': createSessionCookie(req, hash),
+          });
+        } catch {
+          // Cai para o caminho manual abaixo, sem fingir que salvou.
+        }
+      }
+
+      // Sem token (ou falha ao gravar): devolve só o hash para o Kaique
+      // colar como SITE_PASSWORD_HASH na Vercel. A senha em si nunca sai
+      // daqui nem é gravada.
+      return sendJson(res, 200, {
+        ok: false,
+        setupPending: true,
+        passwordHash: hash,
+        message: 'Ainda falta o GITHUB_TOKEN, então não consegui gravar a senha no servidor. Copie o hash abaixo, crie a variável SITE_PASSWORD_HASH com ele na Vercel, faça um novo deploy e volte para entrar com a senha que você acabou de definir.',
+      });
+    }
+
+    if (action === 'login') {
+      const hash = await getPasswordHash();
+      if (!hash) {
+        return sendJson(res, 409, {
+          error: 'setup_required',
+          message: 'A senha ainda não foi configurada. Faça o primeiro acesso.',
+        });
+      }
+      const password = typeof body.password === 'string' ? body.password : '';
+      if (!password || !(await verifyPassword(password, hash))) {
+        return sendJson(res, 401, { error: 'invalid_password', message: 'Senha incorreta.' });
+      }
+      return sendJson(res, 200, { ok: true }, {
+        'Set-Cookie': createSessionCookie(req, hash),
+      });
+    }
+
+    return sendJson(res, 400, { error: 'unknown_action' });
+  } catch {
+    return sendJson(res, 500, { error: 'internal_error', message: 'Algo deu errado. Tente de novo.' });
+  }
+}

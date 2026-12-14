@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ella Office — Escritório de IA da Decode</title>
+<meta name="description" content="Ella Office — escritório virtual open source para equipes de agentes de IA. Instância da Decode Analytics: ande pelo mapa, fale com os agentes e delegue tarefas reais.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b1e3a'/%3E%3Ctext x='16' y='22' font-family='Arial' font-size='16' font-weight='bold' fill='%2322d3ee' text-anchor='middle'%3EE%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+
+<!-- Tela de acesso (primeiro acesso / login) -->
+<div id="auth-screen" class="auth-screen" hidden>
+  <div class="auth-card">
+    <div class="auth-hero">
+      <img class="auth-ella-photo" data-ella-avatar alt="Ella Ribeiro, diretora do escritório">
+      <div class="auth-hero-text">
+        <h1>Ella Office</h1>
+        <p class="auth-ella-name">com <strong>Ella Ribeiro</strong>, sua diretora</p>
+        <p id="auth-subtitle" class="auth-subtitle">Carregando…</p>
+      </div>
+    </div>
+
+    <form id="setup-form" hidden>
+      <label for="setup-password">Defina sua senha de acesso</label>
+      <input id="setup-password" type="password" autocomplete="new-password" minlength="8" required placeholder="Pelo menos 8 caracteres">
+      <label for="setup-confirm">Confirme a senha</label>
+      <input id="setup-confirm" type="password" autocomplete="new-password" minlength="8" required placeholder="Repita a senha">
+      <button type="submit" class="btn btn-primary btn-block">Definir senha e entrar</button>
+      <p class="auth-note">É a senha que protege este escritório. Guarde bem: ela não fica escrita em lugar nenhum, só o hash dela é guardado.</p>
+    </form>
+
+    <form id="login-form" hidden>
+      <label for="login-password">Sua senha</label>
+      <input id="login-password" type="password" autocomplete="current-password" required placeholder="Senha do escritório">
+      <button type="submit" class="btn btn-primary btn-block">Entrar no escritório</button>
+    </form>
+
+    <div id="setup-pending" hidden>
+      <p id="setup-pending-message" class="auth-warning"></p>
+      <label for="setup-hash">Hash para colar em SITE_PASSWORD_HASH na Vercel</label>
+      <textarea id="setup-hash" rows="3" readonly></textarea>
+      <button id="copy-hash" type="button" class="btn btn-block">Copiar hash</button>
+      <p class="auth-note">Depois de colar a variável e fazer um novo deploy, recarregue esta página e entre com a senha que você definiu. Alternativa: configure o GITHUB_TOKEN primeiro (passo a passo no README) e defina a senha de novo — aí ela é gravada direto no repositório privado.</p>
+    </div>
+
+    <p id="auth-error" class="auth-error" role="alert" hidden></p>
+  </div>
+</div>
+
+<!-- Escritório -->
+<div id="app" hidden>
+  <header class="topbar">
+    <div class="brand">
+      <img class="brand-ella-photo" data-ella-avatar alt="Ella Ribeiro">
+      <div class="brand-text">
+        <strong>Ella Office</strong>
+        <span id="config-note" class="config-note"></span>
+      </div>
+    </div>
+    <div class="search-box">
+      <input id="agent-search" type="search" placeholder="Buscar agente…" autocomplete="off" aria-label="Buscar agente">
+      <div id="search-results" class="search-results" hidden></div>
+    </div>
+    <button id="btn-participants" class="btn btn-ghost" type="button">Participantes</button>
+    <button id="btn-logout" class="btn btn-ghost" type="button">Sair</button>
+  </header>
+
+  <main class="stage">
+    <canvas id="map" aria-label="Mapa do escritório. Use WASD ou as setas para andar, E para falar com quem estiver perto."></canvas>
+
+    <div id="prompt" class="prompt" hidden>Pressione <strong>E</strong> ou toque para falar</div>
+
+    <div id="ella-hud" class="ella-hud" title="Falar com a Ella">
+      <img id="ella-hud-img" data-ella-avatar alt="Ella Ribeiro, diretora do escritório">
+      <div>
+        <strong>Ella Ribeiro</strong>
+        <span id="ella-status">Diretoria</span>
+      </div>
+      <span id="ella-dot" class="status-dot livre"></span>
+    </div>
+
+    <canvas id="minimap" width="160" height="112" aria-label="Minimapa do escritório"></canvas>
+
+    <div id="joystick" class="joystick" aria-hidden="true"><div id="joystick-knob"></div></div>
+
+    <!-- Painel lateral -->
+    <aside id="panel" class="panel" hidden>
+      <div class="panel-head">
+        <h2 id="panel-title">Painel</h2>
+        <button id="panel-close" class="btn btn-ghost btn-small" type="button" aria-label="Fechar painel">✕</button>
+      </div>
+      <div id="panel-body" class="panel-body"></div>
+    </aside>
+
+    <div id="toast" class="toast" role="status" hidden></div>
+  </main>
+
+  <footer class="bottombar">
+    <div class="kaique-status">
+      <span class="kaique-avatar">K</span>
+      <div>
+        <strong>Kaique</strong>
+        <select id="kaique-status" aria-label="Seu status">
+          <option value="disponivel">Disponível</option>
+          <option value="focado">Focado</option>
+          <option value="em_reuniao">Em reunião</option>
+        </select>
+      </div>
+    </div>
+    <nav class="bottom-actions">
+      <button id="btn-tasks" class="btn" type="button">Tarefas</button>
+      <button id="btn-approvals" class="btn" type="button">Aprovações <span id="approvals-count" class="badge" hidden>0</span></button>
+      <button id="btn-meetings" class="btn" type="button">Reuniões</button>
+      <button id="btn-new-agent" class="btn" type="button">Cadastrar agente</button>
+    </nav>
+    <div class="zoom-controls">
+      <button id="zoom-out" class="btn btn-small" type="button" aria-label="Diminuir zoom">−</button>
+      <button id="zoom-in" class="btn btn-small" type="button" aria-label="Aumentar zoom">+</button>
+    </div>
+  </footer>
+</div>
+
+<script src="/js/ella-avatar.js"></script>
+<script>document.querySelectorAll("[data-ella-avatar]").forEach((img) => { img.src = window.ELLA_AVATAR_DATA_URI; });</script>
+<script type="module" src="/js/app.js"></script>
+</body>
+</html>
