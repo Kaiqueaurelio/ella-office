@@ -389,9 +389,12 @@ function meetingSeats() {
   const seats = [{ x: (tx - 1) * TILE + 16, y: (ty + 1) * TILE + 4, head: true }];
   for (let i = 0; i < 7; i++) seats.push({ x: (tx + i) * TILE + 16, y: (ty - 1) * TILE + 4 });
   for (let i = 0; i < 7; i++) seats.push({ x: (tx + i) * TILE + 16, y: (ty + 3) * TILE + 4 });
-  seats.push({ x: (tx + 8) * TILE + 16, y: (ty + 1) * TILE + 4 });
+  // Ponta leste dentro da sala (tx+7); tx+8 é a parede com o Big Boss
+  // e o agente parava do outro lado, fora da reunião.
+  seats.push({ x: (tx + 7) * TILE + 16, y: (ty + 1) * TILE + 4 });
   for (let i = 0; i < 7; i++) seats.push({ x: (tx + i) * TILE + 16, y: (ty - 2) * TILE + 4 });
-  for (let i = 0; i < 7; i++) seats.push({ x: (tx + i) * TILE + 16, y: (ty + 4) * TILE + 4 });
+  // ty+4: só até tx+5, porque o sofá da Diretoria ocupa tx+6 em diante.
+  for (let i = 0; i < 6; i++) seats.push({ x: (tx + i) * TILE + 16, y: (ty + 4) * TILE + 4 });
   // Fileiras extras: convocação geral reúne TODOS os 32 agentes na sala.
   for (let i = 0; i < 7; i++) seats.push({ x: (tx + i) * TILE + 16, y: (ty - 3) * TILE + 4 });
   for (let i = 0; i < 7; i++) seats.push({ x: (tx + i) * TILE + 16, y: (ty + 5) * TILE + 4 });
@@ -4115,6 +4118,7 @@ function allAgentIds() {
   // Convocação geral: TODOS os agentes na mesma sala de reunião,
   // Ella presidindo na cabeceira.
   const ids = state.agents.map((a) => a.id);
+  if (!ids.includes('miguel')) ids.push('miguel'); // Miguel Costa também é convocado
   return ['ella', ...ids.filter((id) => id !== 'ella')];
 }
 function relevantMeetingParticipants(text) {
@@ -4132,7 +4136,7 @@ function seatMeetingParticipants(meeting) {
   const seats = meetingSeats();
   const ordered = ['ella', ...(meeting.participants || []).filter((id) => id !== 'ella')];
   ordered.forEach((agentId, i) => {
-    const agent = state.agents.find((a) => a.id === agentId);
+    const agent = agentId === 'miguel' ? miguel : state.agents.find((a) => a.id === agentId);
     const seat = seats[i];
     if (!agent || !seat) return;
     resting.delete(agentId);
@@ -4629,7 +4633,7 @@ function openMeetingsPanel() {
 
 function activeMeetingHtml(meeting) {
   const names = (meeting.participants || [])
-    .map((id) => state.agents.find((a) => a.id === id))
+    .map((id) => (id === 'miguel' ? miguel : state.agents.find((a) => a.id === id)))
     .filter(Boolean);
   const messages = meeting.messages || [];
   return `
@@ -4812,9 +4816,10 @@ function endMeeting(meetingId) {
   saveMeetingsLocal();
   syncMeeting(meeting);
   for (const agentId of meeting.participants || []) {
-    const agent = state.agents.find((a) => a.id === agentId);
+    const agent = agentId === 'miguel' ? miguel : state.agents.find((a) => a.id === agentId);
     if (!agent) continue;
-    agent.path = findPath(agent.x, agent.y, agent.homeX, agent.homeY);
+    const home = agentId === 'miguel' ? miguelHome() : { x: agent.homeX, y: agent.homeY };
+    agent.path = findPath(agent.x, agent.y, home.x, home.y);
     agent.seatDir = 'down';
   }
   $('#kaique-status').value = 'disponivel';
@@ -6782,7 +6787,7 @@ async function enterOffice() {
     const seats = meetingSeats();
     const ordered = ['ella', ...(active.participants || []).filter((id) => id !== 'ella')];
     ordered.forEach((agentId, i) => {
-      const agent = state.agents.find((a) => a.id === agentId);
+      const agent = agentId === 'miguel' ? miguel : state.agents.find((a) => a.id === agentId);
       if (agent && seats[i]) {
         agent.x = seats[i].x;
         agent.y = seats[i].y;

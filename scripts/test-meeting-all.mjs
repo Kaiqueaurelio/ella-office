@@ -11,8 +11,9 @@ const check = (name, ok) => { console.log(`${ok ? 'ok  ' : 'ERRO'} ${name}`); if
 // Geometria dos assentos replicada de meetingSeats(): Diretoria 14x12 em (2,2), mesa em (7,7).
 const TILE = 32, tx = 7, ty = 7;
 const seats = [{ x: (tx - 1) * TILE + 16, y: (ty + 1) * TILE + 4 }];
-for (const dy of [-1, 3, -2, 4, -3, 5]) for (let i = 0; i < 7; i++) seats.push({ x: (tx + i) * TILE + 16, y: (ty + dy) * TILE + 4 });
-seats.splice(15, 0, { x: (tx + 8) * TILE + 16, y: (ty + 1) * TILE + 4 });
+for (const dy of [-1, 3, -2, -3, 5]) for (let i = 0; i < 7; i++) seats.push({ x: (tx + i) * TILE + 16, y: (ty + dy) * TILE + 4 });
+for (let i = 0; i < 6; i++) seats.push({ x: (tx + i) * TILE + 16, y: (ty + 4) * TILE + 4 });
+seats.push({ x: (tx + 7) * TILE + 16, y: (ty + 1) * TILE + 4 });
 check(`assentos para todos (${seats.length} >= 32)`, seats.length >= 32);
 check('assentos dentro da Diretoria', seats.every((s) => s.x > 2 * TILE && s.x < 16 * TILE && s.y > 2 * TILE && s.y < 14 * TILE));
 check('assentos sem sobreposição', new Set(seats.map((s) => `${s.x},${s.y}`)).size === seats.length);
