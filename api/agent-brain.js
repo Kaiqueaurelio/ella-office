@@ -151,7 +151,7 @@ export default async function handler(req, res) {
   if (body.mode === 'meeting') return handleMeetingBrain(res, body);
   const command = cleanString(body.command, 600);
   const agents = Array.isArray(body.agents) ? body.agents.slice(0, 40) : [];
-  const context = cleanString(body.context, 1200);
+  const context = cleanString(body.context, 4000);
   if (!command) return sendJson(res, 400, { error: 'Comando vazio.' });
 
   const apiKey = process.env.NVIDIA_API_KEY;

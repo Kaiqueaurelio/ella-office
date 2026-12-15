@@ -15,6 +15,7 @@ const LS = {
   localDeleted: 'decode-office:local-deleted',
   meetings: 'decode-office:meetings',
   voicesMuted: 'decode-office:voices-muted',
+  directChats: 'decode-office:direct-chats',
 };
 const STATUS_INFO = {
   livre: { label: 'Livre', color: '#2e9e5b' },
@@ -2583,7 +2584,9 @@ function openAgentPanel(agentId, keepScroll = false) {
     <h3>🔴 Ao vivo agora</h3>
     ${taskLiveHtml(currentTask(agentId), { timelineLimit: 8 })}
     <div class="row-actions">
-      <button class="btn btn-primary btn-small" id="hear-live-status" type="button">🔊 Ouvir ${esc(agent.name.split(' ')[0])} falando o que está fazendo</button>
+      <button class="btn btn-primary btn-small" id="direct-chat-open" type="button">💬 Conversar 1:1 com ${esc(agent.name.split(' ')[0])}</button>
+      <button class="btn btn-small" id="call-agent-to-me" type="button">📣 Chamar até mim</button>
+      <button class="btn btn-small" id="hear-live-status" type="button">🔊 Ouvir ${esc(agent.name.split(' ')[0])} falando o que está fazendo</button>
       <button class="btn btn-small" id="open-live-all" type="button">Ver equipe ao vivo</button>
     </div>
     <form id="talk-agent-form">
@@ -2637,6 +2640,10 @@ function openAgentPanel(agentId, keepScroll = false) {
   if (hearLive) hearLive.addEventListener('click', () => hearAgentLive(agentId));
   const openLiveAll = $('#open-live-all');
   if (openLiveAll) openLiveAll.addEventListener('click', () => openLivePanel());
+  const directOpen = $('#direct-chat-open');
+  if (directOpen) directOpen.addEventListener('click', () => openDirectChatPanel(agentId));
+  const callToMe = $('#call-agent-to-me');
+  if (callToMe) callToMe.addEventListener('click', () => callAgentToMe(agentId));
   $('#talk-agent-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const text = $('#talk-agent-text').value.trim();
@@ -3011,19 +3018,207 @@ function summonMiguel(replyOverride) {
 }
 const SUMMON_RE = /vem (ate|pra|para|aqui)|vem aqui|chega (aqui|mais perto)|aparece aqui|vem pra minha sala|vem para minha sala/;
 
+/* ===== Chat direto 1:1 com um único agente =====
+   Kaique chama pelo nome ou pelo botão "Chamar até mim": o agente
+   caminha até perto do avatar do Kaique e a conversa 1:1 abre.
+   Texto e voz própria; resposta no papel do agente, com status e
+   tarefas reais; delegação na conversa vira tarefa real na fila.
+   Sem inventar resultado: sem cérebro NVIDIA, fallback local honesto. */
+function directChatHistory(agentId) {
+  const all = readLocal(LS.directChats, {});
+  return Array.isArray(all[agentId]) ? all[agentId] : [];
+}
+function appendDirectChat(agentId, from, text) {
+  const all = readLocal(LS.directChats, {});
+  const list = Array.isArray(all[agentId]) ? all[agentId] : [];
+  list.push({ from, text: String(text || '').slice(0, 1000), at: new Date().toISOString() });
+  all[agentId] = list.slice(-80);
+  writeLocal(LS.directChats, all);
+  return all[agentId];
+}
+function directAgentStatusLine(agent) {
+  const task = currentTask(agent.id);
+  if (!task) return `Agora estou sem tarefa aberta. Sou de ${agent.department}: ${agent.role}`;
+  const step = taskCurrentStep(task);
+  return `Minha tarefa atual é “${task.title}” (${TASK_STATUS[task.status] || task.status}).`
+    + (step ? ` Etapa registrada: ${step}` : ' Ainda sem etapa registrada pela fila.');
+}
+const arrivalWatchers = new Map();
+function watchAgentArrival(agentId) {
+  if (arrivalWatchers.has(agentId)) return;
+  const started = Date.now();
+  const timer = setInterval(async () => {
+    const agent = state.agents.find((a) => a.id === agentId);
+    const arrived = agent && !agent.path.length
+      && Math.hypot(agent.x - kaique.x, agent.y - kaique.y) < 3.2 * TILE;
+    if (!arrived && Date.now() - started < 90_000) return;
+    clearInterval(timer);
+    arrivalWatchers.delete(agentId);
+    if (!agent || !arrived) return;
+    agent.dir = 'left';
+    const greeting = `Cheguei, Kaique! Aqui é ${agent.name.split(' ')[0]}. ${directAgentStatusLine(agent)} O que você precisa?`;
+    appendDirectChat(agentId, 'agent', greeting);
+    if (currentPanel && currentPanel.kind === 'direct-chat' && currentPanel.agentId === agentId) {
+      openDirectChatPanel(agentId);
+    }
+    await speakAs(agentId, greeting);
+  }, 700);
+  arrivalWatchers.set(agentId, timer);
+}
+function callAgentToMe(agentId) {
+  const agent = state.agents.find((a) => a.id === agentId);
+  if (!agent || isGuest()) return;
+  summonAgent(agent);
+  openDirectChatPanel(agentId);
+  watchAgentArrival(agentId);
+  toast(`${agent.name.split(' ')[0]} está vindo até você.`);
+}
+const DIRECT_DELEGATION_RE = /^(por favor[, ]*)?(faz|faça|prepara|prepare|confere|confira|cria|crie|manda|mande|deleg|preciso que|pode (fazer|preparar|conferir|criar|mandar)|quero que|resolve|resolva|organiza|organize|verifica|verifique|atualiza|atualize|escreve|escreva|monta|monte|agenda|agende|lembra|lembre)\b/i;
+async function sendDirectMessage(agent, text, { forceTask = false } = {}) {
+  const clean = String(text || '').trim();
+  if (!clean) return '';
+  appendDirectChat(agent.id, 'kaique', clean);
+  openDirectChatPanel(agent.id, { thinking: true });
+  const history = directChatHistory(agent.id).slice(-8)
+    .map((m) => `${m.from === 'kaique' ? 'Kaique' : agent.name}: ${m.text}`).join('\n');
+  const tasks = agentTasks(agent.id).filter((t) => t.status !== 'concluida')
+    .map((t) => `- ${t.title} (${TASK_STATUS[t.status] || t.status})${taskCurrentStep(t) ? `; etapa: ${taskCurrentStep(t)}` : ''}`)
+    .join('\n') || '- nenhuma tarefa aberta';
+  const brain = await askAgentBrain(
+    `Conversa direta 1:1 com ${agent.name}. Kaique disse: ${clean}`,
+    `Conversa 1:1 em andamento com ${agent.name} (${agent.department}; ${agent.role}). `
+    + `Responda como ${agent.name.split(' ')[0]}, só com o status real abaixo, sem inventar resultado. `
+    + `Se Kaique delegar algo, intent=task e agentId=${agent.id}.\nTarefas reais abertas:\n${tasks}\nHistórico recente:\n${history}`,
+  );
+  let reply = '';
+  const wantsTask = forceTask || (brain && !brain.fallback && brain.intent === 'task')
+    || (!brain || brain.fallback) && DIRECT_DELEGATION_RE.test(clean);
+  if (wantsTask) {
+    const front = detectFront(clean, agent);
+    const title = ((brain && brain.taskTitle) || clean)
+      .replace(/^(por favor|pfv)[,\s]+/i, '').slice(0, 180);
+    const res = await createDelegatedTask({
+      title: title.charAt(0).toUpperCase() + title.slice(1),
+      description: `Tarefa delegada na conversa direta 1:1 com ${agent.name} no Ella Office, frente ${front.label}.`,
+      agent, front, original: clean,
+    });
+    reply = res.status === 201
+      ? `Pode deixar, Kaique. Registrei como tarefa real pra mim: “${title}”. Já vou pra minha mesa fazer e registro cada etapa no Ao vivo.`
+      : `Não consegui registrar a tarefa agora: ${res.data.message || 'o armazenamento não respondeu.'} Não vou fingir que foi feita.`;
+    if (res.status === 201) sendAgentToWork(agent, currentTask(agent.id));
+  } else if (brain && !brain.fallback && brain.reply) {
+    reply = brain.reply;
+    if (brain.intent === 'summon') { summonAgent(agent); watchAgentArrival(agent.id); }
+  } else if (/status|fazendo|tarefa|andamento|como (tá|ta|está)/i.test(clean)) {
+    reply = `Aqui é ${agent.name.split(' ')[0]}. ${directAgentStatusLine(agent)}`;
+  } else if (/^(oi|olá|ola|bom dia|boa tarde|boa noite)\b/i.test(clean)) {
+    reply = `Oi, Kaique! Aqui é ${agent.name.split(' ')[0]}. ${directAgentStatusLine(agent)} Pode me delegar algo por aqui que vira tarefa de verdade.`;
+  } else {
+    reply = `Entendi, Kaique. Aqui é ${agent.name.split(' ')[0]}. ${directAgentStatusLine(agent)} Se quiser que eu faça isso, me pede direto (ex.: “prepara…”) ou aperta “Delegar como tarefa” que eu registro na fila e faço de verdade.`;
+  }
+  appendDirectChat(agent.id, 'agent', reply);
+  openDirectChatPanel(agent.id);
+  await speakAs(agent.id, reply);
+  return reply;
+}
+function openDirectChatPanel(agentId, { thinking = false } = {}) {
+  const agent = state.agents.find((a) => a.id === agentId);
+  if (!agent) return;
+  if (isGuest()) {
+    openPanel('Conversa direta', '<p class="muted">A conversa direta com os agentes é só do Kaique. Use o Chat para falar com as pessoas presentes.</p>');
+    return;
+  }
+  currentPanel = { kind: 'direct-chat', agentId };
+  const messages = directChatHistory(agentId);
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  openPanel(`💬 ${agent.name}`, `
+    <p class="muted">${esc(agent.department)} · ${esc(agent.role)}</p>
+    <p><strong>Status real:</strong> ${esc(directAgentStatusLine(agent))}</p>
+    <div class="row-actions" style="margin-top:0">
+      <button class="btn btn-small" id="direct-call" type="button">📣 Chamar até mim</button>
+      <button class="btn btn-small" id="direct-live" type="button">🔴 Ver Ao vivo</button>
+      <button class="btn btn-small" id="direct-agent" type="button">Abrir painel do agente</button>
+    </div>
+    <div class="chat-list" id="direct-chat-list">
+      ${messages.length ? messages.map((m) => `
+        <div class="chat-msg ${m.from === 'kaique' ? 'mine' : ''}">
+          <small>${m.from === 'kaique' ? 'Kaique' : esc(agent.name)} · ${esc(formatLiveTime(m.at))}</small>
+          ${esc(m.text)}
+        </div>`).join('')
+        : `<div class="chat-msg"><small>${esc(agent.name)}</small>Oi, Kaique! Pode falar comigo por aqui, por texto ou voz. Se delegar algo, vira tarefa real na minha fila.</div>`}
+      ${thinking ? `<div class="chat-msg"><small>${esc(agent.name)}</small>💬 Pensando…</div>` : ''}
+    </div>
+    <form id="direct-chat-form">
+      <label for="direct-chat-text">Mensagem para ${esc(agent.name.split(' ')[0])}</label>
+      <input id="direct-chat-text" type="text" maxlength="500" placeholder="Ex.: como está sua tarefa? / prepara o relatório de hoje">
+      <div class="row-actions">
+        <button class="btn btn-primary btn-small" type="submit">Enviar</button>
+        ${Recognition ? '<button class="btn btn-small" id="direct-mic" type="button">🎤 Falar</button>' : ''}
+        <button class="btn btn-small" id="direct-delegate" type="button">Delegar como tarefa</button>
+        <button class="btn btn-small" id="direct-hear" type="button">🔊 Ouvir última resposta</button>
+      </div>
+      <p class="muted">Responde com a voz própria ${agentVoiceProfile(agentId).gender}. Delegação aqui vira tarefa real; resultado só aparece quando a fila registrar.</p>
+    </form>
+  `);
+  const list = $('#direct-chat-list');
+  if (list) list.scrollTop = list.scrollHeight;
+  $('#direct-call').addEventListener('click', () => callAgentToMe(agentId));
+  $('#direct-live').addEventListener('click', () => openLivePanel(agentId));
+  $('#direct-agent').addEventListener('click', () => openAgentPanel(agentId));
+  $('#direct-chat-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const text = $('#direct-chat-text').value.trim();
+    if (text) await sendDirectMessage(agent, text);
+  });
+  $('#direct-delegate').addEventListener('click', async () => {
+    const text = $('#direct-chat-text').value.trim();
+    if (!text) { toast('Escreve o que quer delegar primeiro.', 'warn'); return; }
+    await sendDirectMessage(agent, text, { forceTask: true });
+  });
+  $('#direct-hear').addEventListener('click', () => {
+    const last = [...directChatHistory(agentId)].reverse().find((m) => m.from === 'agent');
+    if (last) speakAs(agentId, last.text, { force: true });
+    else hearAgentLive(agentId);
+  });
+  const mic = $('#direct-mic');
+  if (mic) mic.addEventListener('click', () => {
+    const recognition = new Recognition();
+    recognition.lang = 'pt-BR';
+    recognition.interimResults = false;
+    mic.disabled = true;
+    mic.textContent = '🎤 Ouvindo…';
+    recognition.onresult = async (event) => {
+      const text = event.results[0][0].transcript.trim();
+      if (text) await sendDirectMessage(agent, text);
+    };
+    recognition.onerror = () => {
+      mic.disabled = false;
+      mic.textContent = '🎤 Falar';
+      toast('Não consegui ouvir agora. Escreve aqui que funciona do mesmo jeito.', 'warn');
+    };
+    recognition.onend = () => { mic.disabled = false; mic.textContent = '🎤 Falar'; };
+    recognition.start();
+  });
+  const input = $('#direct-chat-text');
+  if (input && !thinking) input.focus();
+}
+
 /* Cérebro NVIDIA (servidor): interpreta o comando e responde como o
    agente. Sem chave configurada ou com falha, retorna fallback e o
    parser local honesto assume. */
-async function askAgentBrain(text) {
+async function askAgentBrain(text, extraContext = '') {
   try {
     const agents = state.agents.map((a) => ({
       id: a.id, name: a.name, role: a.role || a.specialty || '',
       status: agentStatusLabel(a),
     }));
     const recording = podkaRecordingTask();
-    const context = recording
-      ? `Ella e Miguel estão gravando o Podka agora: ${recording.title}`
-      : 'Nenhuma gravação do Podka em andamento.';
+    const context = [
+      recording
+        ? `Ella e Miguel estão gravando o Podka agora: ${recording.title}`
+        : 'Nenhuma gravação do Podka em andamento.',
+      extraContext,
+    ].filter(Boolean).join('\n');
     const res = await fetch('/api/agent-brain', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -3049,7 +3244,12 @@ async function runVoiceCommand(rawText) {
     const brainAgent = state.agents.find((a) => a.id === brain.agentId);
     if (brain.intent === 'summon') {
       if (brain.agentId === 'miguel') return summonMiguel(brain.reply);
-      if (brainAgent) return summonAgent(brainAgent, brain.reply);
+      if (brainAgent) {
+        const summoned = summonAgent(brainAgent, brain.reply);
+        openDirectChatPanel(brainAgent.id);
+        watchAgentArrival(brainAgent.id);
+        return summoned;
+      }
     }
     if (brain.intent === 'task' && brainAgent && brain.taskTitle) {
       const front = detectFront(brain.taskTitle, brainAgent);
@@ -3074,7 +3274,12 @@ async function runVoiceCommand(rawText) {
     const normName = (v) => v.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     const target = state.agents.find((a) => new RegExp(`^${normName(a.name.split(' ')[0])}\\b`).test(lower))
       || state.agents.find((a) => a.id === 'ella');
-    if (target) return summonAgent(target);
+    if (target) {
+      const summoned = summonAgent(target);
+      openDirectChatPanel(target.id);
+      watchAgentArrival(target.id);
+      return summoned;
+    }
   }
   // “Ella, gravar podcast [sobre X]” — cria episódio e já entra gravando.
   if (/gravar|grava/.test(lower) && /podka|podcast/.test(lower)) {

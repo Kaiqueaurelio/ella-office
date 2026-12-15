@@ -217,7 +217,15 @@ scrypt dela. Não existe senha padrão nem senha no código.
   mesa dele, senta e a **telinha do computador acende** mostrando tarefa,
   etapa atual real, última ação registrada e resultado/prova ao concluir
   (sem etapa, “aguardando registro”); clicar na telinha abre o painel
-  Ao vivo daquele agente. Convidado não vê o conteúdo das telinhas. Botão de ouvir faz o agente falar, com
+  Ao vivo daquele agente. Convidado não vê o conteúdo das telinhas.
+- **Chat direto 1:1 com um agente**: no painel do agente, **💬 Conversar
+  1:1** abre conversa só com ele (texto e voz própria, histórico por
+  agente neste navegador) e **📣 Chamar até mim** faz o agente caminhar
+  até perto do seu avatar e abrir a conversa ao chegar — chamar pelo
+  nome por voz (“Diego, vem até minha sala”) faz o mesmo. Ele responde
+  no papel dele com status/tarefas reais; delegação na conversa (pedido
+  direto ou botão **Delegar como tarefa**) vira tarefa real na fila,
+  sem resultado inventado. Botão de ouvir faz o agente falar, com
   a voz própria, exatamente o status registrado; no Estúdio Podka, episódio
   com `audioUrl` (ou `resultUrl` de áudio) ganha player no painel. Sem
   registro da fila, a tela diz “sem atividade registrada agora” — nada é
