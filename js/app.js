@@ -394,20 +394,32 @@ function homePosition(agent, indexInDept) {
   const room = roomByDept[agent.department] || ROOMS.find((r) => r.id === 'comum');
   if (agent.id === 'ella') {
     // Ao lado da mesa dela, corpo inteiro visível (não atrás da mesa).
-    return { x: (room.x + 5) * TILE + 24, y: (room.y + 3) * TILE + 26 };
+    const desk = furniture.find((f) => f.type === 'desk'
+      && f.x > room.x && f.x < room.x + room.w && f.y > room.y && f.y < room.y + room.h);
+    return {
+      x: (room.x + 5) * TILE + 24, y: (room.y + 3) * TILE + 26,
+      deskX: desk ? (desk.x + desk.w / 2) * TILE : (room.x + 5) * TILE,
+      deskY: desk ? desk.y * TILE : (room.y + 2) * TILE,
+    };
   }
   const desks = furniture.filter((f) => f.type === 'desk'
     && f.x > room.x && f.x < room.x + room.w && f.y > room.y && f.y < room.y + room.h);
   if (indexInDept < desks.length) {
     const desk = desks[indexInDept];
     // Em frente à mesa: corpo inteiro visível, desenhado depois do móvel.
-    return { x: desk.x * TILE + 32, y: (desk.y + 1) * TILE + 30 };
+    return {
+      x: desk.x * TILE + 32, y: (desk.y + 1) * TILE + 30,
+      deskX: (desk.x + desk.w / 2) * TILE, deskY: desk.y * TILE,
+    };
   }
   // Agente extra: lugar livre encostado na parede sul/norte da sala.
   const extra = indexInDept - desks.length;
   const tx = room.x + 2 + (extra % Math.max(1, room.w - 4));
   const ty = room.doorSide === 'bottom' ? room.y + room.h - 2 : room.y + 1;
-  return { x: tx * TILE + 16, y: ty * TILE + 4 };
+  return {
+    x: tx * TILE + 16, y: ty * TILE + 4,
+    deskX: tx * TILE + 16, deskY: (ty - 1) * TILE,
+  };
 }
 
 /* ================= Status derivado das tarefas reais ================= */
@@ -665,7 +677,10 @@ function workStation(agent, task) {
 }
 
 function sendAgentToWork(agent, task) {
-  if (!agent || agent.id === 'ella') return;
+  if (!agent) return;
+  // Ella em reunião/gravação fica onde está; fora disso, tarefa dela
+  // também a leva pra mesa dela, igual aos demais agentes.
+  if (agent.id === 'ella' && (state.activeMeetingId || recordingTask())) return;
   resting.delete(agent.id);
   const spot = workStation(agent, task);
   if (Math.hypot(agent.x - spot.x, agent.y - spot.y) > 24) {
@@ -686,7 +701,7 @@ function syncWorkVisuals(prevTasks, initial = false) {
     const agent = state.agents.find((a) => a.id === task.agentId);
     if (initial) {
       if (task.status === 'em_andamento' || task.status === 'aguardando_aprovacao') {
-        if (agent && agent.id !== 'ella') {
+        if (agent && !(agent.id === 'ella' && recordingTask())) {
           const spot = workStation(agent, task);
           agent.x = spot.x; agent.y = spot.y;
         }
@@ -815,6 +830,127 @@ function agentBalloonText(agent) {
   if (task.status === 'em_andamento') return step ? `▶ ${step}` : `Fazendo: ${task.title} (sem etapa registrada)`;
   if (task.status === 'aguardando_aprovacao') return step ? `⏳ ${step}` : `Aguardando aprovação: ${task.title}`;
   if (task.status === 'a_fazer') return step ? `▶ ${step}` : `Na fila: ${task.title}`;
+  return null;
+}
+
+/* ===== Telinha do computador na mesa do agente =====
+   Ao delegar, o agente caminha até a mesa, senta e a tela acende
+   mostrando SÓ o que a fila registrou de verdade: tarefa, etapa
+   atual, últimas ações e resultado/link. Sem etapa registrada, a
+   tela diz "aguardando registro" — nada simulado. Clique na tela
+   abre o painel Ao vivo daquele agente. Convidado não vê conteúdo. */
+function deskDisplayTask(agentId) {
+  const open = currentTask(agentId);
+  if (open) return open;
+  // Recém-concluída: a tela mostra o resultado por 1 minuto.
+  const done = state.tasks
+    .filter((t) => t.agentId === agentId && t.status === 'concluida')
+    .sort((a, b) => String(b.stepUpdatedAt || b.updatedAt)
+      .localeCompare(String(a.stepUpdatedAt || a.updatedAt)))[0];
+  if (!done) return null;
+  const at = new Date(done.stepUpdatedAt || done.updatedAt).getTime();
+  return Number.isFinite(at) && Date.now() - at < 60_000 ? done : null;
+}
+function agentAtDesk(agent, task) {
+  if (!agent || agent.moving || (agent.path && agent.path.length)) return false;
+  const spot = workStation(agent, task);
+  return Math.hypot(agent.x - spot.x, agent.y - spot.y) < 42;
+}
+function deskScreenRect(agent) {
+  const task = deskDisplayTask(agent.id);
+  if (!task || isGuest() || !agentAtDesk(agent, task)) return null;
+  const w = 116; const h = 78;
+  const cx = agent.deskX ?? agent.homeX;
+  // Ao lado e acima da mesa: não cobre a cabeça nem o nome do agente.
+  const top = (agent.deskY ?? agent.homeY - TILE) - h - 18;
+  return { x: cx + 10, y: top, w, h, task };
+}
+function wrapCanvasText(text, maxWidth, maxLines) {
+  const words = String(text || '').split(/\s+/).filter(Boolean);
+  const lines = [];
+  let line = '';
+  for (const word of words) {
+    const next = line ? `${line} ${word}` : word;
+    if (ctx.measureText(next).width <= maxWidth || !line) line = next;
+    else { lines.push(line); line = word; if (lines.length >= maxLines) break; }
+  }
+  if (lines.length < maxLines && line) lines.push(line);
+  if (lines.length === maxLines && words.join(' ').length > lines.join(' ').length) {
+    lines[maxLines - 1] = `${lines[maxLines - 1].replace(/…$/, '')}…`;
+  }
+  return lines;
+}
+function drawDeskScreens() {
+  for (const agent of state.agents) {
+    const rect = deskScreenRect(agent);
+    if (!rect) continue;
+    const { task } = rect;
+    const step = taskCurrentStep(task);
+    const statusInfo = {
+      a_fazer: ['NA FILA', '#f59e0b'],
+      em_andamento: ['● TRABALHANDO', '#22c55e'],
+      aguardando_aprovacao: ['⏳ AGUARDANDO APROVAÇÃO', '#f59e0b'],
+      concluida: ['✓ CONCLUÍDA', '#22d3ee'],
+    }[task.status] || [String(task.status || '').toUpperCase(), '#94a3b8'];
+    ctx.save();
+    // Monitor aceso sobre a mesa.
+    ctx.fillStyle = 'rgba(2,6,23,.35)';
+    ctx.beginPath(); ctx.roundRect(rect.x + 3, rect.y + 4, rect.w, rect.h, 7); ctx.fill();
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath(); ctx.roundRect(rect.x, rect.y, rect.w, rect.h, 7); ctx.fill();
+    ctx.strokeStyle = statusInfo[1]; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.roundRect(rect.x, rect.y, rect.w, rect.h, 7); ctx.stroke();
+    ctx.fillStyle = '#0b1e3a';
+    ctx.beginPath(); ctx.roundRect(rect.x + 4, rect.y + 4, rect.w - 8, rect.h - 8, 5); ctx.fill();
+    // Suporte do monitor ligando a tela à mesa do agente.
+    ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(rect.x + 18, rect.y + rect.h);
+    ctx.lineTo((agent.deskX ?? agent.homeX), (agent.deskY ?? agent.homeY - TILE) + 8);
+    ctx.stroke();
+    const tx = rect.x + 8;
+    const maxW = rect.w - 16;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = statusInfo[1];
+    ctx.font = '800 7.5px Arial, sans-serif';
+    ctx.fillText(`${statusInfo[0]} · ${agent.name.split(' ')[0]}`, tx, rect.y + 13);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '700 8.5px Arial, sans-serif';
+    let ly = rect.y + 24;
+    for (const line of wrapCanvasText(task.title, maxW, 2)) {
+      ctx.fillText(line, tx, ly); ly += 10;
+    }
+    ctx.font = '400 8px Arial, sans-serif';
+    ctx.fillStyle = step ? '#7dd7f0' : '#fbbf24';
+    const stepText = task.status === 'concluida' && task.result
+      ? task.result
+      : (step || 'aguardando registro…');
+    for (const line of wrapCanvasText(stepText, maxW, 2)) {
+      if (ly > rect.y + rect.h - 16) break;
+      ctx.fillText(line, tx, ly); ly += 9.5;
+    }
+    // Última ação real registrada (histórico), quando houver.
+    const last = [...taskHistory(task)].reverse()
+      .find((entry) => entry.note && entry.note !== step);
+    ctx.font = '400 7px Arial, sans-serif';
+    ctx.fillStyle = '#94a3b8';
+    if (last && ly <= rect.y + rect.h - 8) {
+      const when = formatLiveTime(last.at);
+      const line = wrapCanvasText(`${when ? `${when} · ` : ''}${last.note}`, maxW, 1)[0] || '';
+      ctx.fillText(line, tx, rect.y + rect.h - 7);
+    } else if (task.resultUrl || task.audioUrl) {
+      ctx.fillStyle = '#22d3ee';
+      ctx.fillText('🔗 resultado/prova no Ao vivo', tx, rect.y + rect.h - 7);
+    }
+    ctx.restore();
+  }
+}
+function deskScreenHit(world) {
+  for (const agent of state.agents) {
+    const rect = deskScreenRect(agent);
+    if (rect && world.x >= rect.x && world.x <= rect.x + rect.w
+      && world.y >= rect.y && world.y <= rect.y + rect.h + 9) return agent;
+  }
   return null;
 }
 
@@ -1526,7 +1662,7 @@ function render() {
           });
         }
         const near = state.nearAgent && state.nearAgent.id === agent.id;
-        const workBalloon = agentBalloonText(agent);
+        const workBalloon = deskScreenRect(agent) ? null : agentBalloonText(agent);
         if (workBalloon) {
           drawBalloon(agent.x, agent.y - (isElla ? ELLA_HEIGHT : CHAR_HEIGHT) - 18,
             workBalloon.length > 46 ? `${workBalloon.slice(0, 45)}…` : workBalloon);
@@ -1621,8 +1757,11 @@ function render() {
   drawables.sort((a, b) => a.y - b.y);
   for (const d of drawables) d.draw();
   drawWalls(view, true);
+  // Telinhas dos computadores acesas nas mesas de quem está trabalhando.
+  drawDeskScreens();
   // Nomes por último, alinhados acima da cabeça de cada personagem.
   for (const agent of state.agents) {
+    if (deskScreenRect(agent)) continue; // nome já está na telinha acesa
     const h = agent.id === 'ella' ? ELLA_HEIGHT : CHAR_HEIGHT;
     const near = state.nearAgent && state.nearAgent.id === agent.id;
     drawNamePlate(agent.x, agent.y + 20 - charBob(agent, agent.x) - h - 24, agent.name.split(' ')[0], agentStatus(agent.id), near);
@@ -1912,6 +2051,11 @@ function bindInput() {
     canvas.classList.remove('panning');
     if (wasPan || moved > 14) return; // foi arrasto/pinça, não clique
     const world = screenToWorld(e.clientX, e.clientY);
+    const screenAgent = deskScreenHit(world);
+    if (screenAgent) {
+      openLivePanel(screenAgent.id);
+      return;
+    }
     const clicked = state.agents
       .map((a) => ({ a, d: Math.hypot(a.x - world.x, a.y - 6 - world.y) }))
       .filter(({ d }) => d < 30)
@@ -2136,6 +2280,7 @@ function setAgents(list) {
     return {
       ...agent,
       homeX: home.x, homeY: home.y,
+      deskX: home.deskX ?? home.x, deskY: home.deskY ?? home.y - TILE,
       x: old ? old.x : home.x,
       y: old ? old.y : home.y,
       dir: old ? old.dir : 'down',
