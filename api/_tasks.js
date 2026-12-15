@@ -58,6 +58,10 @@ function normalizeTask(raw) {
     currentStep: cleanString(raw.currentStep, 1000) || (lastStep ? lastStep.note : ''),
     stepUpdatedAt: cleanString(raw.stepUpdatedAt, 40) || (lastStep ? lastStep.at : ''),
     archived: Boolean(raw.archived),
+    // Sincronização espaço Muse <-> site: origem + id externo evitam
+    // loop/duplicidade; quem executa é uma fila só, a outra espelha.
+    origin: cleanString(raw.origin, 40) || 'site',
+    externalId: cleanString(raw.externalId, 120),
     history,
     createdAt: raw.createdAt || new Date().toISOString(),
     updatedAt: raw.updatedAt || raw.createdAt || new Date().toISOString(),
@@ -133,7 +137,9 @@ function isOfficeTask(issue) {
 }
 
 function useGithubIssues() {
-  return tasksBackend() === 'github' && tokenConfigured();
+  // Padrão: arquivo data/tasks.json no repositório de dados (Contents
+  // API). Issues só se ELLA_TASKS_BACKEND=issues for definido.
+  return process.env.ELLA_TASKS_BACKEND === 'issues' && tokenConfigured();
 }
 
 /* ---------- API da fila (usada pelo site e pela Ella) ---------- */
@@ -183,10 +189,16 @@ export async function createTask(input) {
     return issueToTask(issue);
   }
   const state = await loadTaskFile();
+  const externalId = cleanString(input.externalId, 120);
+  if (externalId) {
+    const existing = state.tasks.find((t) => t.externalId === externalId);
+    if (existing) return existing; // espelho já existe: não duplica
+  }
   const now = new Date().toISOString();
   const task = normalizeTask({
     id: state.nextId, title, description, agentId, agentName, department,
     priority, status: 'a_fazer', result: '', createdAt: now, updatedAt: now,
+    origin: cleanString(input.origin, 40) || 'site', externalId,
     history: [{ at: now, kind: 'criada', note: `Tarefa criada e delegada para ${agentName || agentId}.` }],
   });
   state.nextId += 1;

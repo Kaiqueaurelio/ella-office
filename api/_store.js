@@ -1,9 +1,12 @@
 // Armazenamento compartilhado do Ella Office.
 // Prioridade de persistência dos arquivos JSON (data/*.json):
-//   1. Vercel Blob privado (padrão; sem custo no Hobby, sem token manual)
-//   2. Repositório privado via Contents API (só se GITHUB_TOKEN existir)
+//   1. GitHub via Contents API (GITHUB_TOKEN): durável, gratuito e com
+//      limite alto — o Blob Hobby suspendeu o store em 14/12/2026 por
+//      limite de operações (polling de presença/chat/voz).
+//   2. Vercel Blob privado (legado; só sem GITHUB_TOKEN)
 //   3. Memória da instância, com aviso configPending (nunca finge que salvou)
-// Presença continua em memória (heartbeat + polling curto, expira sozinha).
+// Arquivos efêmeros (presença, sinais de voz) vivem só em memória:
+// heartbeat/polling nunca mais queimam cota de armazenamento.
 import { tokenConfigured, getFile, putFile } from './_github.js';
 import { blobConfigured, blobGetJson, blobGetJsonWithEtag, blobPutJson } from './_blob.js';
 
@@ -22,20 +25,42 @@ export function storageConfigured() {
   return blobConfigured() || tokenConfigured();
 }
 
+const EPHEMERAL = new Set(['data/presence.json', 'data/voice-signals.json']);
+export const isEphemeral = (path) => EPHEMERAL.has(path);
+
 export function storageBackend() {
-  if (blobConfigured()) return 'blob';
   if (tokenConfigured()) return 'github';
+  if (blobConfigured()) return 'blob';
   return 'memory';
 }
 
+const CACHE_TTL_MS = 10_000;
+function cachedLoad(path) {
+  const cached = store.cache.get(path);
+  if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
+    return { data: structuredClone(cached.data), sha: cached.sha || null, persisted: true };
+  }
+  return null;
+}
+function rememberLoad(path, data, sha = null) {
+  store.cache.set(path, { data: structuredClone(data), sha, at: Date.now() });
+  store.memory.set(path, { data: structuredClone(data) });
+}
+
 export async function loadJson(path, fallback) {
-  if (blobConfigured()) {
+  if (isEphemeral(path)) {
+    const mem = store.memory.get(path);
+    return { data: mem ? structuredClone(mem.data) : structuredClone(fallback), sha: null, persisted: true };
+  }
+  const hit = cachedLoad(path);
+  if (hit) return hit;
+  if (!tokenConfigured() && blobConfigured()) {
     try {
       const data = await blobGetJson(path);
       if (data === null || data === undefined) {
         return { data: structuredClone(fallback), sha: null, persisted: true };
       }
-      store.memory.set(path, { data });
+      rememberLoad(path, data);
       return { data, sha: null, persisted: true };
     } catch (err) {
       console.error('[store] load falhou', path,
@@ -48,15 +73,11 @@ export async function loadJson(path, fallback) {
     const mem = store.memory.get(path);
     return { data: mem ? mem.data : structuredClone(fallback), sha: null, persisted: false };
   }
-  const cached = store.cache.get(path);
-  if (cached && Date.now() - cached.at < 5000) {
-    return { data: cached.data, sha: cached.sha, persisted: true };
-  }
   try {
     const file = await getFile(path);
-    if (!file) return { data: structuredClone(fallback), sha: null, persisted: true };
+    if (!file) { rememberLoad(path, fallback); return { data: structuredClone(fallback), sha: null, persisted: true }; }
     const data = JSON.parse(file.content || 'null') ?? structuredClone(fallback);
-    store.cache.set(path, { data, sha: file.sha, at: Date.now() });
+    rememberLoad(path, data, file.sha);
     return { data, sha: file.sha, persisted: true };
   } catch {
     const mem = store.memory.get(path);
@@ -65,14 +86,16 @@ export async function loadJson(path, fallback) {
 }
 
 export async function saveJson(path, data, message) {
-  store.memory.set(path, { data });
-  if (blobConfigured()) {
+  store.memory.set(path, { data: structuredClone(data) });
+  if (isEphemeral(path)) return { persisted: true };
+  if (!tokenConfigured() && blobConfigured()) {
     try {
       // Proteção de dados: se não dá para LER o arquivo atual, não
       // sobrescreve — uma falha de leitura não pode apagar a fila real
       // gravando o fallback vazio por cima.
       await blobGetJson(path);
       await blobPutJson(path, data);
+      rememberLoad(path, data);
       return { persisted: true };
     } catch (err) {
       console.error('[store] save recusado/falhou', path,
@@ -90,7 +113,7 @@ export async function saveJson(path, data, message) {
       current ? current.sha : undefined,
     );
     const sha = result && result.content ? result.content.sha : null;
-    store.cache.set(path, { data, sha, at: Date.now() });
+    rememberLoad(path, data, sha);
     return { persisted: true };
   } catch {
     return { persisted: false };
@@ -121,7 +144,7 @@ function isPreconditionFailure(err) {
  * changed=false evita escrita (leituras/claims vazios).
  */
 export async function updateJson(path, fallback, mutator, message) {
-  if (blobConfigured()) {
+  if (!isEphemeral(path) && !tokenConfigured() && blobConfigured()) {
     let lastError = null;
     for (let attempt = 0; attempt < 8; attempt += 1) {
       try {
@@ -164,12 +187,13 @@ export async function updateJson(path, fallback, mutator, message) {
   store.locks.set(path, previous.then(() => gate));
   await previous;
   try {
+    if (!isEphemeral(path)) store.cache.delete(path);
     const { data } = await loadJson(path, fallback);
     const outcome = await mutator(structuredClone(data));
     const next = outcome?.data ?? data;
     if (outcome?.changed === false) {
       store.memory.set(path, { data: next });
-      return { data: next, result: outcome?.result, persisted: storageConfigured(), changed: false };
+      return { data: next, result: outcome?.result, persisted: isEphemeral(path) || storageConfigured(), changed: false };
     }
     const saved = await saveJson(path, next, message);
     return { data: next, result: outcome?.result, persisted: saved.persisted, changed: true };

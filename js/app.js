@@ -4462,8 +4462,8 @@ function startSocial() {
   socialStarted = true;
   heartbeat();
   pollChat();
-  setInterval(() => heartbeat(), 2500);
-  setInterval(pollChat, 3000);
+  setInterval(() => heartbeat(), 8000);
+  setInterval(pollChat, 8000);
   window.addEventListener('pagehide', () => { leavePresence(); });
   window.addEventListener('beforeunload', () => { leavePresence(); });
   document.querySelectorAll('[data-emote]').forEach((btn) => {
@@ -4750,7 +4750,7 @@ async function probeTransport() {
         voice.transport = 'webrtc';
       }
       if (voice.transport === 'webrtc' && voice.on && !voice.pollTimer) {
-        voice.pollTimer = setInterval(pollVoiceSignals, 1500);
+        voice.pollTimer = setInterval(pollVoiceSignals, 2500);
         pollVoiceSignals();
       }
       voiceProximity();
@@ -4778,7 +4778,7 @@ function fallbackToWebRTC() {
   voice.transport = 'webrtc';
   disconnectLiveKit();
   if (!voice.pollTimer) {
-    voice.pollTimer = setInterval(pollVoiceSignals, 1500);
+    voice.pollTimer = setInterval(pollVoiceSignals, 2500);
     pollVoiceSignals();
   }
   if (!voice.livekitFallbackWarned) {
@@ -5528,7 +5528,7 @@ async function enterOffice() {
       && ['tasks', 'approvals', 'participants', 'podka', 'live', 'agent'].includes(currentPanel.kind)) {
       reopenCurrentPanel();
     }
-  }, 5_000);
+  }, 15_000);
 }
 
 function bindAuth() {
