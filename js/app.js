@@ -53,7 +53,7 @@ const state = {
 
 const kaique = {
   // Nasce na Sala do Big Boss, ao lado da Diretoria da Ella.
-  x: 10 * TILE, y: 16 * TILE + 16, dir: 'down', walkPhase: 0, moving: false, path: [],
+  x: 9 * TILE, y: 18 * TILE + 18, dir: 'down', walkPhase: 0, moving: false, path: [],
   appearance: { shirt: '#0b1e3a', hair: '#1c1c1c', skin: '#c68863', hairStyle: 'curto' },
 };
 const camera = { x: kaique.x, y: kaique.y, zoom: 1 };
@@ -264,13 +264,15 @@ function meetingSeats() {
 function homePosition(agent, indexInDept) {
   const room = roomByDept[agent.department] || ROOMS.find((r) => r.id === 'comum');
   if (agent.id === 'ella') {
-    return { x: (room.x + 1) * TILE + 32, y: (room.y + 1) * TILE + 14 };
+    // Ao lado da mesa dela, corpo inteiro visível (não atrás da mesa).
+    return { x: (room.x + 4) * TILE + 16, y: (room.y + 3) * TILE + 26 };
   }
   const desks = furniture.filter((f) => f.type === 'desk'
     && f.x > room.x && f.x < room.x + room.w && f.y > room.y && f.y < room.y + room.h);
   if (indexInDept < desks.length) {
     const desk = desks[indexInDept];
-    return { x: desk.x * TILE + 32, y: (desk.y - 1) * TILE + 14 };
+    // Em frente à mesa: corpo inteiro visível, desenhado depois do móvel.
+    return { x: desk.x * TILE + 32, y: (desk.y + 1) * TILE + 30 };
   }
   // Agente extra: lugar livre encostado na parede sul/norte da sala.
   const extra = indexInDept - desks.length;
@@ -380,13 +382,13 @@ function drawWalls(view, signsOnly = false) {
   // Placas com o nome de cada sala.
   ctx.textAlign = 'center';
   for (const room of ROOMS) {
-    const cx = (room.x + room.w / 2) * TILE;
-    const cy = (room.y + 1) * TILE + 6;
+    const cy = room.y * TILE + 17;
     ctx.font = '700 13px "Segoe UI", Arial, sans-serif';
     const w = ctx.measureText(room.name).width + 22;
+    const cx = room.x * TILE + 10 + w / 2;
     ctx.fillStyle = '#0b1e3a';
     ctx.beginPath();
-    ctx.roundRect(cx - w / 2, cy - 13, w, 24, 7);
+    ctx.roundRect(cx - w / 2, cy - 12, w, 23, 7);
     ctx.fill();
     ctx.fillStyle = '#22d3ee';
     ctx.fillRect(cx - w / 2, cy + 8, w, 3);
@@ -574,17 +576,27 @@ function drawPerson(c, x, y, appearance, options = {}) {
 /* Personagens de corpo inteiro no estilo da Ella (assets/chars/<id>.webp,
    fundo transparente). Carregamento preguiçoso por personagem. */
 const charImages = new Map();
-function charImage(id) {
-  if (!/^[a-z0-9-]+$/.test(id || '')) return null;
+function loadCharImage(id) {
   if (!charImages.has(id)) {
     const img = new Image();
-    img.loading = 'lazy';
+    img.decoding = 'async';
     img.src = (window.CHAR_AVATARS && window.CHAR_AVATARS[id]) || `/assets/chars/${id}.webp`;
+    if (img.decode) img.decode().catch(() => {});
     charImages.set(id, img);
   }
-  const img = charImages.get(id);
+  return charImages.get(id);
+}
+// Pré-carrega TODOS os personagens já na abertura (data URI embutido):
+// assim ninguém entra como bonequinho pixel esperando imagem preguiçosa.
+for (const id of Object.keys(window.CHAR_AVATARS || {})) loadCharImage(id);
+function charImage(id) {
+  if (!/^[a-z0-9-]+$/.test(id || '')) return null;
+  const img = loadCharImage(id);
   return img.complete && img.naturalWidth ? img : null;
 }
+const CHAR_HEIGHT = 96;
+const ELLA_HEIGHT = 106;
+const KAIQUE_HEIGHT = 104;
 
 // Desenha o personagem com animação: ciclo de passos (balanço + sobe/desce)
 // andando, virada para esquerda/direita conforme a direção e idle sutil
@@ -669,7 +681,7 @@ function render() {
         const isElla = agent.id === 'ella';
         const drew = drawCharacter(ctx, agent.x, agent.y, agent.id, {
           dir: agent.dir, walkPhase: agent.walkPhase, moving: agent.moving,
-          height: isElla ? 102 : 92,
+          height: isElla ? ELLA_HEIGHT : CHAR_HEIGHT,
         });
         if (!drew) {
           drawPerson(ctx, agent.x, agent.y, agent.appearance, {
@@ -678,9 +690,7 @@ function render() {
           });
         }
         const near = state.nearAgent && state.nearAgent.id === agent.id;
-        const plateY = isElla ? agent.y - 92 : agent.y - 82;
-        drawNamePlate(agent.x, plateY, agent.name.split(' ')[0], agentStatus(agent.id), near);
-        if (near && agent.balloon) drawBalloon(agent.x, plateY - 4, agent.balloon);
+        if (near && agent.balloon) drawBalloon(agent.x, agent.y - (isElla ? ELLA_HEIGHT : CHAR_HEIGHT) + 8, agent.balloon);
       },
     });
   }
@@ -698,11 +708,11 @@ function render() {
           ctx.beginPath(); ctx.ellipse(person.x, person.y + 21, 24, 7, 0, 0, Math.PI * 2); ctx.stroke();
           ctx.restore();
         }
-        drawNamePlate(person.x, person.y - 48, person.name, null, false);
+        
         if (person.emote && Date.now() - (person.emoteAt || 0) < 4000) {
           ctx.save();
           ctx.font = '26px sans-serif'; ctx.textAlign = 'center';
-          ctx.fillText(person.emote, person.x, person.y - 58);
+          ctx.fillText(person.emote, person.x, person.y - 62);
           ctx.restore();
         }
       },
@@ -712,20 +722,32 @@ function render() {
     y: kaique.y + 18,
     draw: () => {
       const drewKaique = !isGuest() && drawCharacter(ctx, kaique.x, kaique.y, 'kaique', {
-        dir: kaique.dir, walkPhase: kaique.walkPhase, moving: kaique.moving, height: 100,
+        dir: kaique.dir, walkPhase: kaique.walkPhase, moving: kaique.moving, height: KAIQUE_HEIGHT,
       });
       if (!drewKaique) {
         drawPerson(ctx, kaique.x, kaique.y, kaique.appearance, {
           dir: kaique.dir, walkPhase: kaique.walkPhase, moving: kaique.moving,
         });
       }
-      drawNamePlate(kaique.x, kaique.y - 90, isGuest() ? (state.guestName || 'Convidado') : 'Kaique', null, true);
+
     },
   });
   drawWalls(view);
   drawables.sort((a, b) => a.y - b.y);
   for (const d of drawables) d.draw();
   drawWalls(view, true);
+  // Nomes por último, alinhados acima da cabeça de cada personagem.
+  for (const agent of state.agents) {
+    const h = agent.id === 'ella' ? ELLA_HEIGHT : CHAR_HEIGHT;
+    const near = state.nearAgent && state.nearAgent.id === agent.id;
+    drawNamePlate(agent.x, agent.y + 20 - h - 24, agent.name.split(' ')[0], agentStatus(agent.id), near);
+  }
+  for (const person of state.people) {
+    if (person.id === state.myId) continue;
+    drawNamePlate(person.x, person.y - 52, person.name, null, false);
+  }
+  drawNamePlate(kaique.x, kaique.y + 20 - KAIQUE_HEIGHT - 24,
+    isGuest() ? (state.guestName || 'Convidado') : 'Kaique', null, true);
   drawMinimap(view);
 }
 
@@ -1832,8 +1854,8 @@ function bindHud() {
       btn.addEventListener('click', () => {
         const room = ROOMS.find((r) => r.id === btn.dataset.searchRoom);
         if (!room) return;
-        kaique.x = (room.x + Math.floor(room.w / 2)) * TILE;
-        kaique.y = (room.y + room.h - 2) * TILE;
+        kaique.x = room.id === 'big-boss' ? 9 * TILE : (room.x + Math.floor(room.w / 2)) * TILE;
+        kaique.y = room.id === 'big-boss' ? 18 * TILE + 18 : (room.y + room.h - 2) * TILE + 14;
         kaique.path = [];
         camera.x = kaique.x; camera.y = kaique.y;
         results.hidden = true;
@@ -2205,8 +2227,8 @@ function openRoomsPanel() {
     btn.addEventListener('click', () => {
       const room = ROOMS.find((r) => r.id === btn.dataset.teleport);
       if (!room) return;
-      kaique.x = (room.x + Math.floor(room.w / 2)) * TILE;
-      kaique.y = (room.y + room.h - 2) * TILE;
+      kaique.x = room.id === 'big-boss' ? 9 * TILE : (room.x + Math.floor(room.w / 2)) * TILE;
+      kaique.y = room.id === 'big-boss' ? 18 * TILE + 18 : (room.y + room.h - 2) * TILE + 14;
       kaique.path = [];
       camera.x = kaique.x; camera.y = kaique.y;
       closePanel();
