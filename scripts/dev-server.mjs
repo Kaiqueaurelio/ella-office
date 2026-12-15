@@ -53,7 +53,7 @@ const server = createServer(async (req, res) => {
 
     if (pathname.startsWith('/api/')) {
       const name = pathname.slice('/api/'.length).replace(/\.js$/, '');
-      if (!/^[a-z]+$/.test(name)) {
+      if (!/^[a-z][a-z-]*$/.test(name)) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ error: 'not_found' }));
       }

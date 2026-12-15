@@ -1,6 +1,7 @@
 // Ella Office — mapa 2D, agentes, tarefas e reuniões.
 // Sem dependências: canvas + fetch para as rotas /api.
 import { SEED_AGENTS, DEPARTMENTS } from './agents-seed.js';
+import { voiceProfileFor } from './voice-profiles.js';
 
 /* ================= Constantes e estado ================= */
 
@@ -13,6 +14,7 @@ const LS = {
   localAgents: 'decode-office:local-agents',
   localDeleted: 'decode-office:local-deleted',
   meetings: 'decode-office:meetings',
+  voicesMuted: 'decode-office:voices-muted',
 };
 const STATUS_INFO = {
   livre: { label: 'Livre', color: '#2e9e5b' },
@@ -2092,6 +2094,15 @@ function openAgentPanel(agentId, keepScroll = false) {
       </div>
     </div>
     ${currentTask(agentId) ? `<p class="notice info">▶ <strong>Fazendo agora:</strong> ${esc(currentTask(agentId).title)} <span class="muted">(${TASK_STATUS[currentTask(agentId).status] || currentTask(agentId).status})</span></p>` : ''}
+    <form id="talk-agent-form">
+      <label for="talk-agent-text">Falar com ${esc(agent.name.split(' ')[0])} (responde em áudio com a voz ${agentVoiceProfile(agentId).gender})</label>
+      <input id="talk-agent-text" type="text" maxlength="300" placeholder="Ex.: vem até minha sala / prepara tal coisa">
+      <div class="row-actions">
+        <button class="btn btn-small" type="submit">Enviar e ouvir resposta</button>
+        <button class="btn btn-small" id="hear-agent-voice" type="button">🔊 Ouvir a voz</button>
+      </div>
+      <div id="talk-agent-reply"></div>
+    </form>
     ${agent.balloon ? `<p class="balloon-quote">“${esc(agent.balloon)}”</p>` : ''}
     ${configPendingNotice()}
     <h3>Tarefas de ${esc(agent.name.split(' ')[0])} (${mine.filter((t) => t.status !== 'concluida').length} abertas)</h3>
@@ -2128,6 +2139,30 @@ function openAgentPanel(agentId, keepScroll = false) {
   if (preview) drawPerson(preview.getContext('2d'), 32, 38, agent.appearance, { scale: 1.15 });
 
   bindTaskButtons($('#panel-body'));
+
+  $('#hear-agent-voice').addEventListener('click', async () => {
+    const task = currentTask(agentId);
+    const line = task
+      ? `Oi, Kaique. Aqui é ${agent.name.split(' ')[0]}. Estou fazendo agora: ${task.title}.`
+      : `Oi, Kaique. Aqui é ${agent.name.split(' ')[0]}. Estou livre agora, pode me delegar.`;
+    const voice = await speakAs(agentId, line, { force: true });
+    toast(voice.spoke ? `${agent.name.split(' ')[0]} falou (${voiceSourceLabel(voice.source)}).` : 'Sem síntese de voz neste navegador.', voice.spoke ? '' : 'warn');
+  });
+  $('#talk-agent-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const text = $('#talk-agent-text').value.trim();
+    if (!text) return;
+    const box = $('#talk-agent-reply');
+    box.innerHTML = '<p class="muted">Falando…</p>';
+    const { agentId: replyAgentId, reply } = await runVoiceCommand(`${agent.name.split(' ')[0]}, ${text}`);
+    const voice = await speakAs(replyAgentId, reply);
+    box.innerHTML = `<div class="notice info"><strong>${esc(agent.name.split(' ')[0])}:</strong> ${esc(reply)}
+      <div class="row-actions" style="margin-top:8px">
+        <button class="btn btn-small" id="talk-replay" type="button">🔁 Ouvir de novo</button>
+        <span class="muted">${esc(voiceSourceLabel(voice.source))}</span>
+      </div></div>`;
+    $('#talk-replay').addEventListener('click', () => speakAs(replyAgentId, reply, { force: true }));
+  });
 
   $('#new-task-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -2297,22 +2332,106 @@ function openPodkaPanel() {
    e resposta sintetizada com voz própria por agente. Sem suporte,
    aviso honesto e o mesmo comando por texto — nenhum botão morto.
    Comando vira tarefa REAL delegada, com contexto da frente. */
-function speakAs(agentId, text) {
+/* Voz de cada agente: perfil fixo (gênero, voz-base, tom e ritmo em
+   js/voice-profiles.js). Primeiro tenta a API de áudio NVIDIA Magpie
+   no servidor (/api/agent-voice, chave só no servidor); sem chave ou
+   sem resposta de áudio, cai para a voz pt-BR do navegador mantendo
+   o perfil — e diz a fonte, sem fingir que veio da NVIDIA. */
+let voicesMuted = false;
+let lastSpoken = null; // { agentId, text, source }
+let voiceAudioCtx = null;
+let voiceAudioSource = null;
+
+function agentVoiceProfile(agentId) {
+  return voiceProfileFor(agentId, state.agents.find((a) => a.id === agentId));
+}
+function stopAgentVoice() {
+  if (window.speechSynthesis) window.speechSynthesis.cancel();
+  if (voiceAudioSource) { try { voiceAudioSource.stop(); } catch { /* já parou */ } voiceAudioSource = null; }
+}
+function speakWithBrowserVoice(agentId, text, profile) {
   if (!window.speechSynthesis) return false;
   const utter = new SpeechSynthesisUtterance(text);
   utter.lang = 'pt-BR';
   const voices = window.speechSynthesis.getVoices().filter((v) => /^pt/i.test(v.lang));
-  const female = voices.find((v) => /maria|francisca|luciana|camila|vitoria|vitória|fernanda|female|feminina/i.test(v.name));
-  const male = voices.find((v) => /daniel|ricardo|felipe|male|masculina/i.test(v.name));
-  const femaleAgents = ['ella', 'bia', 'camila', 'paula', 'nina', 'gabi', 'julia', 'maya', 'alice', 'sofia', 'sara', 'larissa', 'marina', 'lina', 'beatriz', 'renata'];
-  const isFemale = femaleAgents.includes(agentId);
-  utter.voice = (isFemale ? female : male) || voices[0] || null;
+  const femaleNames = /maria|francisca|luciana|camila|vitoria|vitória|fernanda|joana|ines|inês|female|feminina|woman/i;
+  const maleNames = /daniel|ricardo|felipe|antonio|antônio|joao|joão|male|masculina|man/i;
+  const pool = voices.filter((v) => (profile.gender === 'feminina' ? femaleNames : maleNames).test(v.name));
   const seed = [...String(agentId)].reduce((acc, c) => acc + c.charCodeAt(0), 0);
-  utter.pitch = isFemale ? 1.05 + (seed % 5) * 0.04 : 0.82 + (seed % 5) * 0.04;
-  utter.rate = 1.02;
-  window.speechSynthesis.cancel();
+  utter.voice = (pool.length ? pool[seed % pool.length] : voices[0]) || null;
+  utter.pitch = profile.pitch;
+  utter.rate = profile.rate;
   window.speechSynthesis.speak(utter);
   return true;
+}
+async function playNvidiaVoice(agentId, text, profile) {
+  if (isGuest()) return false; // convidado não usa a chave do dono
+  const res = await fetch('/api/agent-voice', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ agentId, text }),
+  });
+  const type = res.headers.get('content-type') || '';
+  if (!res.ok || !type.includes('audio')) return false;
+  const bytes = await res.arrayBuffer();
+  if (bytes.byteLength < 100) return false;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return false;
+  if (!voiceAudioCtx) voiceAudioCtx = new Ctx();
+  if (voiceAudioCtx.state === 'suspended') await voiceAudioCtx.resume();
+  const buffer = await voiceAudioCtx.decodeAudioData(bytes.slice(0));
+  const source = voiceAudioCtx.createBufferSource();
+  source.buffer = buffer;
+  source.playbackRate.value = profile.rate;
+  if (source.detune) source.detune.value = profile.detune;
+  source.connect(voiceAudioCtx.destination);
+  voiceAudioSource = source;
+  source.start();
+  return true;
+}
+async function speakAs(agentId, text, { force = false } = {}) {
+  const clean = String(text || '').trim();
+  if (!clean) return { spoke: false, source: 'none', muted: voicesMuted };
+  lastSpoken = { agentId, text: clean, source: 'pending' };
+  if (voicesMuted && !force) {
+    lastSpoken.source = 'muted';
+    return { spoke: false, source: 'muted', muted: true };
+  }
+  stopAgentVoice();
+  const profile = agentVoiceProfile(agentId);
+  try {
+    if (await playNvidiaVoice(agentId, clean, profile)) {
+      lastSpoken.source = 'nvidia';
+      return { spoke: true, source: 'nvidia', profile };
+    }
+  } catch { /* fallback do navegador abaixo */ }
+  const spoke = speakWithBrowserVoice(agentId, clean, profile);
+  lastSpoken.source = spoke ? 'browser' : 'none';
+  return { spoke, source: lastSpoken.source, profile };
+}
+function voiceSourceLabel(source) {
+  return {
+    nvidia: 'voz NVIDIA Magpie',
+    browser: 'voz do navegador (perfil do agente)',
+    muted: 'vozes silenciadas',
+    none: 'sem síntese de voz neste navegador',
+  }[source] || '';
+}
+function updateVoicesButton() {
+  const btn = $('#btn-voices');
+  if (!btn) return;
+  btn.textContent = voicesMuted ? '🔇 Vozes' : '🔊 Vozes';
+  btn.setAttribute('aria-pressed', String(!voicesMuted));
+  btn.title = voicesMuted
+    ? 'Vozes dos agentes silenciadas — toque para voltar a ouvir'
+    : 'Vozes dos agentes ligadas — toque para silenciar';
+}
+function toggleVoicesMuted() {
+  voicesMuted = !voicesMuted;
+  writeLocal(LS.voicesMuted, voicesMuted);
+  if (voicesMuted) stopAgentVoice();
+  updateVoicesButton();
+  toast(voicesMuted ? 'Vozes dos agentes silenciadas.' : 'Vozes dos agentes ligadas.');
 }
 
 async function createDelegatedTask({ title, description, agent, front, original, priority = 'media', startNow = false }) {
@@ -2511,8 +2630,18 @@ function openVoiceCommandPanel(autoListen = false) {
     const box = $('#voice-reply');
     box.innerHTML = '<p class="muted">Delegando…</p>';
     const { agentId, reply } = await runVoiceCommand(text);
-    const spoke = speakAs(agentId, reply);
-    box.innerHTML = `<div class="notice info"><strong>Resposta:</strong> ${esc(reply)}${spoke ? '' : ' <span class="muted">(sem síntese de voz neste navegador)</span>'}</div>`;
+    const voice = await speakAs(agentId, reply);
+    box.innerHTML = `<div class="notice info"><strong>Resposta:</strong> ${esc(reply)}
+      <div class="row-actions" style="margin-top:8px">
+        <button class="btn btn-small" id="voice-replay" type="button">🔁 Ouvir de novo</button>
+        <button class="btn btn-small" id="voice-mute-toggle" type="button">${voicesMuted ? '🔊 Ligar vozes' : '🔇 Silenciar vozes'}</button>
+        <span class="muted">${esc(voiceSourceLabel(voice.source))}</span>
+      </div></div>`;
+    $('#voice-replay').addEventListener('click', () => speakAs(agentId, reply, { force: true }));
+    $('#voice-mute-toggle').addEventListener('click', (e) => {
+      toggleVoicesMuted();
+      e.target.textContent = voicesMuted ? '🔊 Ligar vozes' : '🔇 Silenciar vozes';
+    });
   };
   $('#voice-command-form').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -2982,6 +3111,11 @@ function bindHud() {
   if (bigMic) bigMic.addEventListener('click', () => openVoiceCommandPanel(true));
   const voiceBtn = $('#btn-voice');
   if (voiceBtn) voiceBtn.addEventListener('click', toggleVoice);
+  voicesMuted = readLocal(LS.voicesMuted, false) === true;
+  updateVoicesButton();
+  const voicesBtn = $('#btn-voices');
+  if (voicesBtn) voicesBtn.addEventListener('click', toggleVoicesMuted);
+  if (window.speechSynthesis) window.speechSynthesis.getVoices(); // aquece a lista de vozes pt-BR
   $('#ella-hud').addEventListener('click', () => openAgentPanel('ella'));
 
   const statusSelect = $('#kaique-status');
