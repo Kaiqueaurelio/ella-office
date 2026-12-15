@@ -1,9 +1,9 @@
 // Service worker do Ella Office: cache só do app shell.
 // Nunca cacheia /api (tarefas, chat e dados sensíveis ficam fora).
-const CACHE = 'ella-office-shell-v7';
+const CACHE = 'ella-office-shell-v8';
 const SHELL = [
-  '/', '/index.html', '/css/styles.css?v=20261214f',
-  '/js/app.js?v=20261214f', '/js/agents-seed.js?v=20261214f', '/js/ella-avatar.js?v=20261214f', '/js/characters.js?v=20261214f',
+  '/', '/index.html', '/css/styles.css?v=20261214g',
+  '/js/app.js?v=20261214g', '/js/agents-seed.js?v=20261214g', '/js/ella-avatar.js?v=20261214g', '/js/characters.js?v=20261214g',
   '/manifest.webmanifest', '/icon.svg', '/icon-maskable.svg',
 ];
 self.addEventListener('install', (event) => {

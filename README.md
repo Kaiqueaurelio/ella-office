@@ -255,6 +255,28 @@ combinadas e compromissos.
   (Instagram, WhatsApp, catálogo). Estado em `data/boards.json`.
 - **PWA**: instalável no celular (manifest + service worker só do app
   shell; `/api` nunca entra em cache).
+- **Estúdio Podka**: junto da Diretoria, com mesa de podcast, dois
+  microfones, fones, painéis acústicos, câmeras, luz de gravação, placa
+  PODKA e letreiro NO AR. Miguel Costa (co-host, aparência fixa: óculos,
+  barba aparada, polo preta) trabalha junto da Ella; ao gravar, os dois
+  andam juntos até o estúdio e ficam lá enquanto o episódio — uma tarefa
+  real da Ella — estiver em andamento. Status do episódio deriva da
+  tarefa (a gravar, gravando, gravado aguardando publicação,
+  gravado/publicado), sem inventar publicação.
+- **Comando por voz** (botão Falar): reconhecimento de fala do navegador
+  com permissão explícita; “Ella, gravar podcast” cria o episódio e já
+  entra gravando, e “<Nome>, <tarefa>” delega ao agente certo, que
+  responde por voz sintetizada com voz própria e já vai fazer na mesa.
+  Sem suporte a reconhecimento, aviso honesto e o mesmo comando por
+  texto. Toda delegação registra a frente de origem (Instagram, vagas,
+  WhatsApp, propostas, apps, financeiro, LinkedIn, podcast) e as
+  regras/treinamento daquela frente na descrição da tarefa.
+- **Lazer e descanso**: Área de Lazer (sofás, TV, videogame, mesa de
+  jogos, café), Sala de Descanso/Descompressão (poltronas, puffs, rede,
+  luz baixa, plantas) e Área Verde externa acessível andando (grama,
+  árvores, bancos, caminho, céu, portão ligando ao prédio). Agente livre
+  pode ir descansar com balão de descanso e volta correndo quando recebe
+  tarefa — status sempre real.
 
 ## Deploy em 1 clique
 

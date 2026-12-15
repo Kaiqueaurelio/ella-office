@@ -5,8 +5,8 @@ import { SEED_AGENTS, DEPARTMENTS } from './agents-seed.js';
 /* ================= Constantes e estado ================= */
 
 const TILE = 32;
-const WORLD_W = 64;
-const WORLD_H = 42;
+const WORLD_W = 86;
+const WORLD_H = 63;
 const LS = {
   pos: 'decode-office:pos-v2',
   status: 'decode-office:kaique-status',
@@ -95,11 +95,16 @@ const ROOMS = [
   { id: 'big-boss', name: 'Sala do Big Boss', department: null, x: 16, y: 2, w: 15, h: 12, rug: '#8ea6d8', doorSide: 'bottom' },
   { id: 'atendimento', name: 'Atendimento e Vendas', department: 'Atendimento e Vendas', x: 31, y: 2, w: 15, h: 12, rug: '#f2c4ce', doorSide: 'bottom' },
   { id: 'marketing', name: 'Marketing e Conteúdo', department: 'Marketing e Conteúdo', x: 46, y: 2, w: 16, h: 12, rug: '#f6d8a8', doorSide: 'bottom' },
-  { id: 'producao', name: 'Produção e Personalizados', department: 'Produção e Personalizados', x: 2, y: 20, w: 20, h: 12, rug: '#b5dfc0', doorSide: 'top' },
-  { id: 'tecnologia', name: 'Tecnologia e Projetos', department: 'Tecnologia e Projetos', x: 24, y: 20, w: 18, h: 12, rug: '#a9cdf0', doorSide: 'top' },
-  { id: 'financeiro', name: 'Financeiro e Organização', department: 'Financeiro e Organização', x: 44, y: 20, w: 18, h: 12, rug: '#d9e6a3', doorSide: 'top' },
-  { id: 'recepcao', name: 'Recepção', department: null, x: 2, y: 34, w: 28, h: 7, rug: '#c9d6ea', doorSide: 'top' },
-  { id: 'comum', name: 'Área comum · Copa', department: null, x: 32, y: 34, w: 30, h: 7, rug: '#f2ddba', doorSide: 'top' },
+  { id: 'producao', name: 'Produção e Personalizados', department: 'Produção e Personalizados', x: 2, y: 27, w: 20, h: 12, rug: '#b5dfc0', doorSide: 'top' },
+  { id: 'tecnologia', name: 'Tecnologia e Projetos', department: 'Tecnologia e Projetos', x: 24, y: 27, w: 18, h: 12, rug: '#a9cdf0', doorSide: 'top' },
+  { id: 'financeiro', name: 'Financeiro e Organização', department: 'Financeiro e Organização', x: 44, y: 27, w: 18, h: 12, rug: '#d9e6a3', doorSide: 'top' },
+  { id: 'recepcao', name: 'Recepção', department: null, x: 2, y: 41, w: 28, h: 7, rug: '#c9d6ea', doorSide: 'top' },
+  { id: 'comum', name: 'Área comum · Copa', department: null, x: 32, y: 41, w: 30, h: 7, rug: '#f2ddba', doorSide: 'top' },
+  // Estúdio do Podka Podcast: Ella e Miguel Costa gravam os episódios.
+  { id: 'estudio-podka', name: 'Estúdio Podka', department: null, x: 2, y: 16, w: 29, h: 9, rug: '#3b2a4d', doorSide: 'top' },
+  { id: 'area-lazer', name: 'Área de Lazer', department: null, x: 33, y: 16, w: 29, h: 9, rug: '#f6c177', doorSide: 'top' },
+  { id: 'sala-descanso', name: 'Sala de Descanso', department: null, x: 2, y: 50, w: 28, h: 10, rug: '#a7c4a0', doorSide: 'top' },
+  { id: 'area-verde', name: 'Área Verde', department: null, x: 65, y: 2, w: 19, h: 58, rug: '#4a7c43', doorSide: 'top', outdoor: true },
 ];
 const roomByDept = Object.fromEntries(ROOMS.filter((r) => r.department).map((r) => [r.department, r]));
 
@@ -122,13 +127,21 @@ function doorTiles(room) {
 }
 
 function buildMap() {
-  // Borda externa do prédio.
-  blockRect(0, 0, WORLD_W, 1);
-  blockRect(0, WORLD_H - 1, WORLD_W, 1);
+  // Borda externa do prédio (a Área Verde fica fora, a leste).
+  blockRect(0, 0, 64, 1);
+  blockRect(0, WORLD_H - 1, 64, 1);
   blockRect(0, 0, 1, WORLD_H);
+  blockRect(63, 0, 1, WORLD_H);
+  // Cerca da área verde com portão para o prédio.
+  blockRect(64, 0, 1, WORLD_H);
   blockRect(WORLD_W - 1, 0, 1, WORLD_H);
+  blockRect(64, 0, WORLD_W - 64, 1);
+  blockRect(64, WORLD_H - 1, WORLD_W - 64, 1);
+  blocked[44][63] = false; blocked[45][63] = false;
+  blocked[44][64] = false; blocked[45][64] = false;
 
   for (const room of ROOMS) {
+    if (room.outdoor) continue;
     const doors = new Set(doorTiles(room).map((d) => `${d.x},${d.y}`));
     for (let tx = room.x; tx < room.x + room.w; tx++) {
       for (const ty of [room.y, room.y + room.h - 1]) {
@@ -214,8 +227,84 @@ function buildMap() {
   furniture.push({ type: 'plant', x: comum.x + 1, y: comum.y + 1, w: 1, h: 1 });
   blockRect(comum.x + 1, comum.y + 1, 1, 1);
 
+  // Estúdio Podka: mesa de podcast com dois microfones e fones,
+  // painéis acústicos, placa PODKA e letreiro NO AR.
+  const studio = ROOMS.find((r) => r.id === 'estudio-podka');
+  furniture.push({ type: 'acoustic', x: studio.x + 2, y: studio.y + 1, w: 8, h: 1 });
+  furniture.push({ type: 'acoustic', x: studio.x + 18, y: studio.y + 1, w: 8, h: 1 });
+  furniture.push({ type: 'podka-sign', x: studio.x + 11, y: studio.y + 1, w: 6, h: 1 });
+  furniture.push({ type: 'noar-sign', x: studio.x + 12, y: studio.y + 2, w: 4, h: 1 });
+  furniture.push({ type: 'podcast-table', x: studio.x + 9, y: studio.y + 4, w: 10, h: 2 });
+  blockRect(studio.x + 9, studio.y + 4, 10, 2);
+  furniture.push({ type: 'sofa', x: studio.x + 2, y: studio.y + 6, w: 5, h: 1 });
+  blockRect(studio.x + 2, studio.y + 6, 5, 1);
+  furniture.push({ type: 'shelf', x: studio.x + 21, y: studio.y + 6, w: 5, h: 1 });
+  blockRect(studio.x + 21, studio.y + 6, 5, 1);
+  furniture.push({ type: 'plant', x: studio.x + 1, y: studio.y + 3, w: 1, h: 1 });
+  blockRect(studio.x + 1, studio.y + 3, 1, 1);
+  furniture.push({ type: 'plant', x: studio.x + studio.w - 2, y: studio.y + 3, w: 1, h: 1 });
+  blockRect(studio.x + studio.w - 2, studio.y + 3, 1, 1);
+  // Câmeras em tripé e luz de gravação (ring light) apontadas pra mesa.
+  furniture.push({ type: 'camera', x: studio.x + 5, y: studio.y + 7, w: 1, h: 1 });
+  blockRect(studio.x + 5, studio.y + 7, 1, 1);
+  furniture.push({ type: 'camera', x: studio.x + 23, y: studio.y + 7, w: 1, h: 1 });
+  blockRect(studio.x + 23, studio.y + 7, 1, 1);
+  furniture.push({ type: 'ringlight', x: studio.x + 14, y: studio.y + 7, w: 1, h: 1 });
+  blockRect(studio.x + 14, studio.y + 7, 1, 1);
+
+  // Área de Lazer: sofás, TV, videogame, mesa de jogos e café.
+  const lazer = ROOMS.find((r) => r.id === 'area-lazer');
+  furniture.push({ type: 'tv', x: lazer.x + 11, y: lazer.y + 1, w: 7, h: 1 });
+  furniture.push({ type: 'sofa', x: lazer.x + 10, y: lazer.y + 5, w: 9, h: 1 });
+  blockRect(lazer.x + 10, lazer.y + 5, 9, 1);
+  furniture.push({ type: 'game-table', x: lazer.x + 3, y: lazer.y + 4, w: 5, h: 2 });
+  blockRect(lazer.x + 3, lazer.y + 4, 5, 2);
+  furniture.push({ type: 'coffee', x: lazer.x + 23, y: lazer.y + 2, w: 4, h: 1 });
+  blockRect(lazer.x + 23, lazer.y + 2, 4, 1);
+  furniture.push({ type: 'plant', x: lazer.x + 1, y: lazer.y + 1, w: 1, h: 1 });
+  blockRect(lazer.x + 1, lazer.y + 1, 1, 1);
+  furniture.push({ type: 'plant', x: lazer.x + lazer.w - 2, y: lazer.y + 6, w: 1, h: 1 });
+  blockRect(lazer.x + lazer.w - 2, lazer.y + 6, 1, 1);
+  furniture.push({ type: 'lamp', x: lazer.x + 25, y: lazer.y + 6, w: 1, h: 1 });
+
+  // Sala de Descanso/Descompressão: poltronas, puffs, rede, luz baixa.
+  const descanso = ROOMS.find((r) => r.id === 'sala-descanso');
+  furniture.push({ type: 'sofa', x: descanso.x + 3, y: descanso.y + 3, w: 7, h: 1 });
+  blockRect(descanso.x + 3, descanso.y + 3, 7, 1);
+  furniture.push({ type: 'hammock', x: descanso.x + 16, y: descanso.y + 3, w: 7, h: 2 });
+  blockRect(descanso.x + 16, descanso.y + 3, 7, 2);
+  for (const px of [5, 9, 13, 20]) {
+    furniture.push({ type: 'puff', x: descanso.x + px, y: descanso.y + 6, w: 2, h: 1 });
+    blockRect(descanso.x + px, descanso.y + 6, 2, 1);
+  }
+  furniture.push({ type: 'lamp', x: descanso.x + 1, y: descanso.y + 1, w: 1, h: 1 });
+  furniture.push({ type: 'lamp', x: descanso.x + descanso.w - 2, y: descanso.y + 1, w: 1, h: 1 });
+  furniture.push({ type: 'plant', x: descanso.x + 12, y: descanso.y + 1, w: 1, h: 1 });
+  blockRect(descanso.x + 12, descanso.y + 1, 1, 1);
+  furniture.push({ type: 'art', x: descanso.x + 18, y: descanso.y + 1, w: 5, h: 1 });
+
+  // Área verde externa: árvores, bancos e caminho de pedra.
+  const verde = ROOMS.find((r) => r.id === 'area-verde');
+  for (const [tx, ty] of [[3,3],[12,4],[6,10],[14,13],[3,19],[11,22],[15,29],[4,33],[12,38],[6,46],[14,50],[3,54]]) {
+    furniture.push({ type: 'tree', x: verde.x + tx, y: verde.y + ty, w: 2, h: 2 });
+    blockRect(verde.x + tx, verde.y + ty, 2, 2);
+  }
+  for (const [tx, ty] of [[5,16],[10,27],[5,42],[11,55]]) {
+    furniture.push({ type: 'bench', x: verde.x + tx, y: verde.y + ty, w: 4, h: 1 });
+    blockRect(verde.x + tx, verde.y + ty, 4, 1);
+  }
+  furniture.push({ type: 'lamp', x: verde.x + 2, y: verde.y + 24, w: 1, h: 1 });
+  furniture.push({ type: 'lamp', x: verde.x + 16, y: verde.y + 42, w: 1, h: 1 });
+
+  // Ambientação: quadros e luminárias nas salas de departamento.
+  for (const room of ROOMS) {
+    if (!room.department || room.id === 'diretoria') continue;
+    furniture.push({ type: 'art', x: room.x + 4, y: room.y + 1, w: 4, h: 1 });
+    furniture.push({ type: 'lamp', x: room.x + room.w - 2, y: room.y + room.h - 2, w: 1, h: 1 });
+  }
+
   // Plantas no corredor.
-  for (const px of [30, 58]) {
+  for (const px of [33, 58]) {
     furniture.push({ type: 'plant', x: px, y: 15, w: 1, h: 1 });
     blockRect(px, 15, 1, 1);
   }
@@ -338,7 +427,86 @@ function currentTask(agentId) {
     || mine[0] || null;
 }
 
+/* ===== Estúdio Podka: episódios são tarefas reais da Ella =====
+   Status do episódio deriva da tarefa: a_fazer = a gravar,
+   em_andamento = gravando (NO AR aceso, Ella no estúdio com o Miguel),
+   aguardando_aprovacao = gravado aguardando publicação,
+   concluida = gravado/publicado (resultado/link na tarefa). */
+const PODKA_MARKER = '[podka-episode]';
+const PODKA_STATUS = {
+  a_fazer: 'A gravar', em_andamento: 'Gravando',
+  aguardando_aprovacao: 'Gravado · aguardando publicação', concluida: 'Gravado/publicado',
+};
+function studioRoom() { return ROOMS.find((r) => r.id === 'estudio-podka'); }
+function podkaSeats() {
+  const st = studioRoom();
+  return {
+    ella: { x: (st.x + 8) * TILE + 10, y: (st.y + 5) * TILE + 16 },
+    miguel: { x: (st.x + 20) * TILE - 10, y: (st.y + 5) * TILE + 16 },
+  };
+}
+const miguel = {
+  id: 'miguel', name: 'Miguel Costa',
+  x: 0, y: 0, dir: 'left', walkPhase: 0, moving: false, path: [],
+  appearance: { shirt: '#111111', hair: '#2a1a12', skin: '#c68863', hairStyle: 'cacheado' },
+};
+function miguelHome() {
+  const dir = roomByDept.Diretoria;
+  return { x: (dir.x + 12) * TILE, y: (dir.y + 4) * TILE + 10 };
+}
+miguel.x = miguelHome().x;
+miguel.y = miguelHome().y;
+function isPodkaTask(task) {
+  return Boolean(task) && (String(task.description || '').includes(PODKA_MARKER)
+    || /^podka[:\s]/i.test(task.title || ''));
+}
+function podkaTasks() {
+  return state.tasks.filter(isPodkaTask)
+    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+}
+function recordingTask() {
+  return podkaTasks().find((t) => t.status === 'em_andamento') || null;
+}
+function syncPodkaVisuals() {
+  const ella = state.agents.find((a) => a.id === 'ella');
+  if (!ella || state.activeMeetingId) return;
+  const seat = podkaSeats().ella;
+  const miguelSeat = podkaSeats().miguel;
+  if (recordingTask()) {
+    // Ella pega o Miguel (que trabalha junto dela na Diretoria) e os
+    // dois andam juntos até o estúdio, onde ficam gravando.
+    ellaRound.queue.length = 0;
+    if (Math.hypot(ella.x - seat.x, ella.y - seat.y) > 26 && !ella.path.length) {
+      ella.path = findPath(ella.x, ella.y, seat.x, seat.y);
+    }
+    if (Math.hypot(miguel.x - miguelSeat.x, miguel.y - miguelSeat.y) > 26 && !miguel.path.length) {
+      miguel.path = findPath(miguel.x, miguel.y, miguelSeat.x, miguelSeat.y);
+    }
+    if (!ella.path.length) ella.dir = 'right';
+    if (!miguel.path.length) miguel.dir = 'left';
+  } else {
+    if (Math.hypot(ella.x - seat.x, ella.y - seat.y) < 110
+      && ellaRound.phase === 'idle' && !ella.path.length) {
+      ella.path = findPath(ella.x, ella.y, ella.homeX, ella.homeY);
+    }
+    const home = miguelHome();
+    if (Math.hypot(miguel.x - miguelSeat.x, miguel.y - miguelSeat.y) < 110
+      && !miguel.path.length) {
+      miguel.path = findPath(miguel.x, miguel.y, home.x, home.y);
+    }
+    if (!miguel.path.length && Math.hypot(miguel.x - home.x, miguel.y - home.y) < 30) miguel.dir = 'down';
+  }
+}
+function miguelBalloonText() {
+  const rec = recordingTask();
+  if (rec) return `🎙️ Gravando com a Ella: ${rec.title.replace(/^Podka:\s*/i, '')}`;
+  const next = podkaTasks().find((t) => t.status === 'a_fazer');
+  if (next) return `Pronto pra gravar: ${next.title.replace(/^Podka:\s*/i, '')}`;
+  return 'Bora gravar o próximo Podka?';
+}
+
 function workStation(agent, task) {
+  if (isPodkaTask(task)) return podkaSeats().ella;
   const text = `${task?.title || ''} ${task?.description || ''}`.toLowerCase();
   if (/reuni[aã]o|meeting/.test(text)) return meetingSeats()[1];
   if (/quadro|whiteboard|mural/.test(text)) {
@@ -354,6 +522,7 @@ function workStation(agent, task) {
 
 function sendAgentToWork(agent, task) {
   if (!agent || agent.id === 'ella') return;
+  resting.delete(agent.id);
   const spot = workStation(agent, task);
   if (Math.hypot(agent.x - spot.x, agent.y - spot.y) > 24) {
     agent.path = findPath(agent.x, agent.y, spot.x, spot.y);
@@ -361,7 +530,7 @@ function sendAgentToWork(agent, task) {
 }
 
 function queueEllaRound(agentId, title) {
-  if (agentId === 'ella' || state.activeMeetingId) return;
+  if (agentId === 'ella' || state.activeMeetingId || recordingTask()) return;
   if (ellaRound.queue.some((q) => q.agentId === agentId && q.title === title)) return;
   ellaRound.queue.push({ agentId, title });
 }
@@ -398,11 +567,12 @@ function syncWorkVisuals(prevTasks, initial = false) {
       }
     }
   }
+  syncPodkaVisuals();
 }
 
 function updateEllaRound(dt) {
   const ella = state.agents.find((a) => a.id === 'ella');
-  if (!ella || state.activeMeetingId) return;
+  if (!ella || state.activeMeetingId || recordingTask()) return;
   if (ellaRound.phase === 'idle') {
     const next = ellaRound.queue.shift();
     if (!next) return;
@@ -432,11 +602,63 @@ function updateEllaRound(dt) {
   }
 }
 
+/* ===== Descanso da equipe: agente livre pode ir descansar =====
+   Status real: só quem está livre (sem tarefa aberta) descansa, com
+   balão de descanso; recebeu tarefa, volta correndo para a mesa. */
+const restSpots = () => {
+  const lazer = ROOMS.find((r) => r.id === 'area-lazer');
+  const descanso = ROOMS.find((r) => r.id === 'sala-descanso');
+  const verde = ROOMS.find((r) => r.id === 'area-verde');
+  return [
+    { x: (lazer.x + 14) * TILE, y: (lazer.y + 7) * TILE, label: 'Descansando no lazer 🎮' },
+    { x: (lazer.x + 6) * TILE, y: (lazer.y + 7) * TILE, label: 'Jogando um pouquinho 🃏' },
+    { x: (descanso.x + 7) * TILE, y: (descanso.y + 5) * TILE, label: 'Descomprimindo 🌿' },
+    { x: (descanso.x + 14) * TILE, y: (descanso.y + 8) * TILE, label: 'Recarregando no puff ☕' },
+    { x: (verde.x + 7) * TILE, y: (verde.y + 18) * TILE, label: 'Ar fresco na área verde 🌳' },
+    { x: (verde.x + 12) * TILE, y: (verde.y + 29) * TILE, label: 'Descansando no banco 🌳' },
+  ];
+};
+const resting = new Map(); // agentId -> {spot, until}
+let restTimer = 0;
+function syncRestVisuals(dt) {
+  restTimer -= dt;
+  const spots = restSpots();
+  for (const agent of state.agents) {
+    if (agent.id === 'ella') continue;
+    const busy = currentTask(agent.id);
+    if (busy && resting.has(agent.id)) {
+      resting.delete(agent.id);
+      sendAgentToWork(agent, busy); // volta correndo pra mesa
+    }
+  }
+  if (restTimer > 0) return;
+  restTimer = 20;
+  const free = state.agents.filter((a) => a.id !== 'ella' && !currentTask(a.id)
+    && !resting.has(a.id) && !a.path.length);
+  const now = Date.now();
+  for (const [id, rest] of resting) {
+    if (now > rest.until) {
+      resting.delete(id);
+      const agent = state.agents.find((a) => a.id === id);
+      if (agent && !currentTask(id)) agent.path = findPath(agent.x, agent.y, agent.homeX, agent.homeY);
+    }
+  }
+  // Até 4 descansando por vez, rodízio entre os livres.
+  if (resting.size < 4 && free.length) {
+    const agent = free[Math.floor(Math.random() * free.length)];
+    const spot = spots[Math.floor(Math.random() * spots.length)];
+    resting.set(agent.id, { spot, until: now + 90_000 });
+    agent.path = findPath(agent.x, agent.y, spot.x, spot.y);
+  }
+}
+
 function agentBalloonText(agent) {
+  if (agent.id === 'ella' && recordingTask()) return '🎙️ Gravando o Podka com o Miguel';
   if (agent.id === 'ella' && ellaRound.current && ellaRound.phase !== 'return') {
     return `Delegando para ${ellaRound.current.agentName}: ${ellaRound.current.title}`;
   }
   if ((celebrateUntil.get(agent.id) || 0) > Date.now()) return '🎉 Tarefa concluída!';
+  if (resting.has(agent.id) && !currentTask(agent.id)) return resting.get(agent.id).spot.label;
   const task = currentTask(agent.id);
   if (!task) return null;
   if (task.status === 'em_andamento') return `Fazendo: ${task.title}`;
@@ -492,7 +714,18 @@ function drawFloor(view) {
       const room = roomAtTile(tx, ty);
       const inside = tx >= 1 && ty >= 1 && tx < WORLD_W - 1 && ty < WORLD_H - 1;
       if (!inside) continue;
-      if (room) {
+      if (room && room.outdoor) {
+        // Grama com caminho de pedra ligando o portão aos bancos.
+        const onPath = tx === room.x + 8 || tx === room.x + 9 || (ty >= 43 && ty <= 46 && tx < room.x + 10);
+        ctx.fillStyle = onPath ? '#cbb98f' : ((tx + ty) % 2 === 0 ? '#4a7c43' : '#426f3b');
+        ctx.fillRect(tx * TILE, ty * TILE, TILE, TILE);
+        if (!onPath && (tx * 7 + ty * 13) % 11 === 0) {
+          ctx.fillStyle = '#f6c177';
+          ctx.beginPath(); ctx.arc(tx * TILE + 10, ty * TILE + 12, 2.4, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath(); ctx.arc(tx * TILE + 22, ty * TILE + 22, 2, 0, Math.PI * 2); ctx.fill();
+        }
+      } else if (room) {
         // Piso de madeira com tábuas alternadas.
         ctx.fillStyle = (tx + ty) % 2 === 0 ? '#c99a63' : '#bf8f57';
         ctx.fillRect(tx * TILE, ty * TILE, TILE, TILE);
@@ -507,6 +740,7 @@ function drawFloor(view) {
   }
   // Tapetes coloridos por sala.
   for (const room of ROOMS) {
+    if (room.outdoor) continue;
     ctx.fillStyle = room.rug;
     const rx = (room.x + 1.6) * TILE;
     const ry = (room.y + 2.2) * TILE;
@@ -657,6 +891,209 @@ function drawFurnitureItem(f) {
     for (const [dx, dy] of [[28, 22], [76, 22], [124, 22], [52, 44], [100, 44]]) {
       ctx.beginPath(); ctx.arc(x + dx, y + dy, 7, 0, Math.PI * 2); ctx.fill();
     }
+  } else if (f.type === 'podcast-table') {
+    // Mesa do Podka: tampo escuro, dois microfones em braço articulado,
+    // fones sobre a mesa e cadeiras dos dois lados (Ella e Miguel).
+    ctx.fillStyle = '#24365c';
+    for (const cx of [x - 26, x + w + 4]) {
+      ctx.beginPath(); ctx.roundRect(cx, y + 14, 22, 30, 6); ctx.fill();
+      ctx.fillStyle = '#31497a';
+      ctx.beginPath(); ctx.roundRect(cx + 3, y + 17, 16, 14, 4); ctx.fill();
+      ctx.fillStyle = '#24365c';
+    }
+    ctx.fillStyle = '#2b1d3d';
+    ctx.beginPath(); ctx.roundRect(x + 3, y + 3, w - 6, h - 6, 12); ctx.fill();
+    ctx.fillStyle = '#3b2a4d';
+    ctx.beginPath(); ctx.roundRect(x + 12, y + 10, w - 24, h - 20, 9); ctx.fill();
+    ctx.fillStyle = '#f97316';
+    ctx.font = '800 14px Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('PODKA', x + w / 2, y + h / 2 + 5);
+    for (const side of [-1, 1]) {
+      const mx = x + w / 2 + side * (w / 2 - 34);
+      const my = y + h / 2;
+      // Braço articulado + microfone com espuma.
+      ctx.strokeStyle = '#17233b'; ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(mx + side * 26, my + 16);
+      ctx.lineTo(mx + side * 12, my - 8);
+      ctx.lineTo(mx, my - 2);
+      ctx.stroke();
+      ctx.save();
+      ctx.translate(mx, my - 4); ctx.rotate(side * 0.5);
+      ctx.fillStyle = '#111827';
+      ctx.beginPath(); ctx.roundRect(-6, -16, 12, 24, 6); ctx.fill();
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(-6, 2, 12, 4);
+      ctx.restore();
+      // Fones sobre a mesa.
+      ctx.strokeStyle = '#111827'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(mx + side * 30, my + 14, 9, Math.PI, 0); ctx.stroke();
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(mx + side * 30 - 12, my + 12, 6, 10);
+      ctx.fillRect(mx + side * 30 + 6, my + 12, 6, 10);
+    }
+  } else if (f.type === 'acoustic') {
+    // Painéis acústicos em xadrez roxo/preto na parede do estúdio.
+    for (let i = 0; i < f.w; i++) {
+      for (let j = 0; j < 2; j++) {
+        ctx.fillStyle = (i + j) % 2 === 0 ? '#4c1d95' : '#1f2937';
+        ctx.fillRect(x + i * TILE + 2, y + j * 14 + 2, TILE - 4, 12);
+      }
+    }
+  } else if (f.type === 'podka-sign') {
+    ctx.fillStyle = '#111827';
+    ctx.beginPath(); ctx.roundRect(x + 4, y + 1, w - 8, 28, 8); ctx.fill();
+    ctx.strokeStyle = '#f97316'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.roundRect(x + 4, y + 1, w - 8, 28, 8); ctx.stroke();
+    ctx.fillStyle = '#f97316';
+    ctx.font = '900 19px Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('🎙 PODKA', x + w / 2, y + 22);
+  } else if (f.type === 'noar-sign') {
+    const on = Boolean(recordingTask());
+    const blink = on && Math.floor(performance.now() / 600) % 2 === 0;
+    ctx.fillStyle = on ? (blink ? '#dc2626' : '#991b1b') : '#374151';
+    ctx.beginPath(); ctx.roundRect(x + 8, y + 2, w - 16, 24, 7); ctx.fill();
+    if (on) {
+      ctx.save();
+      ctx.shadowColor = '#ef4444'; ctx.shadowBlur = 16;
+      ctx.beginPath(); ctx.roundRect(x + 8, y + 2, w - 16, 24, 7); ctx.fill();
+      ctx.restore();
+    }
+    ctx.fillStyle = on ? '#ffffff' : '#9ca3af';
+    ctx.font = '900 15px Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('● NO AR', x + w / 2, y + 19);
+  } else if (f.type === 'camera') {
+    const on = Boolean(recordingTask());
+    ctx.strokeStyle = '#17233b'; ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x + 16, y + 14); ctx.lineTo(x + 7, y + 30);
+    ctx.moveTo(x + 16, y + 14); ctx.lineTo(x + 25, y + 30);
+    ctx.moveTo(x + 16, y + 14); ctx.lineTo(x + 16, y + 30);
+    ctx.stroke();
+    ctx.fillStyle = '#111827';
+    ctx.beginPath(); ctx.roundRect(x + 4, y + 2, 24, 14, 3); ctx.fill();
+    ctx.fillStyle = '#1f2937';
+    ctx.beginPath(); ctx.arc(x + 16, y + 9, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#7dd7f0';
+    ctx.beginPath(); ctx.arc(x + 16, y + 9, 3, 0, Math.PI * 2); ctx.fill();
+    if (on) {
+      ctx.fillStyle = Math.floor(performance.now() / 600) % 2 === 0 ? '#ef4444' : '#991b1b';
+      ctx.beginPath(); ctx.arc(x + 25, y + 5, 3, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (f.type === 'ringlight') {
+    const on = Boolean(recordingTask());
+    ctx.strokeStyle = '#17233b'; ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x + 16, y + 18); ctx.lineTo(x + 8, y + 31);
+    ctx.moveTo(x + 16, y + 18); ctx.lineTo(x + 24, y + 31);
+    ctx.stroke();
+    ctx.save();
+    if (on) { ctx.shadowColor = '#fde68a'; ctx.shadowBlur = 18; }
+    ctx.strokeStyle = on ? '#fef3c7' : '#9ca3af'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.arc(x + 16, y + 11, 9, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  } else if (f.type === 'tv') {
+    ctx.fillStyle = '#111827';
+    ctx.beginPath(); ctx.roundRect(x + 2, y + 1, w - 4, 27, 4); ctx.fill();
+    const grad = ctx.createLinearGradient(x, y, x + w, y + 28);
+    grad.addColorStop(0, '#22d3ee'); grad.addColorStop(0.55, '#7c3aed'); grad.addColorStop(1, '#f97316');
+    ctx.fillStyle = grad;
+    ctx.fillRect(x + 6, y + 5, w - 12, 19);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 12px Arial, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('🎮 DECODE TV', x + w / 2, y + 19);
+  } else if (f.type === 'game-table') {
+    ctx.fillStyle = '#166534';
+    ctx.beginPath(); ctx.roundRect(x + 3, y + 3, w - 6, h - 6, 10); ctx.fill();
+    ctx.strokeStyle = '#f6c177'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.roundRect(x + 9, y + 9, w - 18, h - 18, 8); ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    for (const [dx, dy] of [[34, 24], [78, 36], [118, 22]]) {
+      ctx.beginPath(); ctx.roundRect(x + dx, y + dy, 16, 22, 3); ctx.fill();
+    }
+    ctx.fillStyle = '#dc2626';
+    ctx.font = '900 13px Arial, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('♥', x + 42, y + 39); ctx.fillText('♠', x + 126, y + 37);
+  } else if (f.type === 'coffee') {
+    ctx.fillStyle = '#6e4525';
+    ctx.beginPath(); ctx.roundRect(x + 2, y + 6, w - 4, h - 8, 5); ctx.fill();
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(x + 14, y - 6, 34, 24);
+    ctx.fillStyle = '#f97316';
+    ctx.fillRect(x + 20, y - 2, 22, 5);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(x + w - 28, y + 15, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#6e4525';
+    ctx.beginPath(); ctx.arc(x + w - 28, y + 15, 5.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 10px Arial, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('CAFÉ', x + w / 2, y + 29);
+  } else if (f.type === 'puff') {
+    ctx.fillStyle = '#7c9a82';
+    ctx.beginPath(); ctx.ellipse(x + w / 2, y + 19, w / 2 - 4, 13, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#93b59b';
+    ctx.beginPath(); ctx.ellipse(x + w / 2, y + 14, w / 2 - 10, 9, 0, 0, Math.PI * 2); ctx.fill();
+  } else if (f.type === 'hammock') {
+    ctx.strokeStyle = '#6e4525'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(x + 8, y + 4); ctx.lineTo(x + 8, y + h - 4); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + w - 8, y + 4); ctx.lineTo(x + w - 8, y + h - 4); ctx.stroke();
+    ctx.fillStyle = '#e9c46a';
+    ctx.beginPath();
+    ctx.moveTo(x + 8, y + 14);
+    ctx.quadraticCurveTo(x + w / 2, y + h + 6, x + w - 8, y + 14);
+    ctx.quadraticCurveTo(x + w / 2, y + h - 16, x + 8, y + 14);
+    ctx.fill();
+    ctx.strokeStyle = '#d97706'; ctx.lineWidth = 3;
+    for (let i = 1; i < 5; i++) {
+      ctx.beginPath();
+      ctx.moveTo(x + 8 + i * (w - 16) / 5, y + 16 + Math.sin(i) * 4);
+      ctx.lineTo(x + 8 + i * (w - 16) / 5, y + h - 12);
+      ctx.stroke();
+    }
+  } else if (f.type === 'tree') {
+    ctx.fillStyle = '#6e4525';
+    ctx.fillRect(x + w / 2 - 5, y + h - 24, 10, 24);
+    ctx.fillStyle = 'rgba(0,0,0,.18)';
+    ctx.beginPath(); ctx.ellipse(x + w / 2, y + h - 3, 24, 6, 0, 0, Math.PI * 2); ctx.fill();
+    for (const [dx, dy, r, c] of [[32, 26, 27, '#2e7d46'], [16, 38, 19, '#359754'], [48, 38, 19, '#2e7d46'], [32, 14, 19, '#3da35d']]) {
+      ctx.fillStyle = c;
+      ctx.beginPath(); ctx.arc(x + dx, y + dy, r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = '#f6c177';
+    for (const [dx, dy] of [[22, 24], [42, 18], [34, 38]]) {
+      ctx.beginPath(); ctx.arc(x + dx, y + dy, 3, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (f.type === 'bench') {
+    ctx.fillStyle = '#8a5a33';
+    for (let i = 0; i < 3; i++) ctx.fillRect(x + 4, y + 4 + i * 8, w - 8, 5);
+    ctx.fillStyle = '#24365c';
+    ctx.fillRect(x + 10, y + 24, 6, 8);
+    ctx.fillRect(x + w - 16, y + 24, 6, 8);
+  } else if (f.type === 'lamp') {
+    const on = true;
+    ctx.save();
+    ctx.shadowColor = '#fde68a'; ctx.shadowBlur = 22;
+    ctx.fillStyle = '#fef3c7';
+    ctx.beginPath(); ctx.arc(x + 16, y + 13, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = '#24365c'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(x + 16, y + 20); ctx.lineTo(x + 16, y + 31); ctx.stroke();
+  } else if (f.type === 'art') {
+    ctx.fillStyle = '#0b1e3a';
+    ctx.fillRect(x + 3, y + 1, w - 6, 27);
+    const grad = ctx.createLinearGradient(x, y, x + w, y + 28);
+    grad.addColorStop(0, '#f6c177'); grad.addColorStop(0.5, '#e05a8a'); grad.addColorStop(1, '#22d3ee');
+    ctx.fillStyle = grad;
+    ctx.fillRect(x + 7, y + 5, w - 14, 19);
+    ctx.fillStyle = 'rgba(255,255,255,.9)';
+    ctx.beginPath(); ctx.arc(x + w - 28, y + 12, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#24365c';
+    ctx.beginPath();
+    ctx.moveTo(x + 8, y + 24); ctx.lineTo(x + 34, y + 11); ctx.lineTo(x + 56, y + 24);
+    ctx.closePath(); ctx.fill();
   } else if (f.type === 'fridge') {
     ctx.fillStyle = '#dfe6f0';
     ctx.beginPath(); ctx.roundRect(x + 4, y + 1, w - 8, h - 2, 5); ctx.fill();
@@ -837,6 +1274,16 @@ function render() {
   ctx.imageSmoothingEnabled = false;
 
   drawFloor(view);
+  // Ambientação: luz baixa acolhedora no descanso, céu claro na área verde.
+  const descansoRoom = ROOMS.find((r) => r.id === 'sala-descanso');
+  ctx.fillStyle = 'rgba(30,27,75,.20)';
+  ctx.fillRect(descansoRoom.x * TILE, descansoRoom.y * TILE, descansoRoom.w * TILE, descansoRoom.h * TILE);
+  const verdeRoom = ROOMS.find((r) => r.id === 'area-verde');
+  const sky = ctx.createLinearGradient(0, verdeRoom.y * TILE, 0, (verdeRoom.y + 10) * TILE);
+  sky.addColorStop(0, 'rgba(125,211,252,.38)');
+  sky.addColorStop(1, 'rgba(125,211,252,0)');
+  ctx.fillStyle = sky;
+  ctx.fillRect(verdeRoom.x * TILE, verdeRoom.y * TILE, verdeRoom.w * TILE, 10 * TILE);
   // Cadeiras das mesas (atrás dos agentes).
   ctx.fillStyle = '#24365c';
   for (const f of furniture) {
@@ -893,6 +1340,33 @@ function render() {
       },
     });
   }
+  drawables.push({
+    y: miguel.y + 18,
+    draw: () => {
+      const drew = drawCharacter(ctx, miguel.x, miguel.y, 'miguel', {
+        dir: miguel.dir, walkPhase: miguel.walkPhase, moving: miguel.moving, height: CHAR_HEIGHT,
+      });
+      if (!drew) drawPerson(ctx, miguel.x, miguel.y, miguel.appearance, { dir: miguel.dir });
+      // Fones na cabeça do Miguel, sentado à mesa do estúdio.
+      const bob = charBob(miguel, miguel.x);
+      const hy = miguel.y + 20 - bob - CHAR_HEIGHT + 16;
+      ctx.save();
+      ctx.strokeStyle = '#111827'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(miguel.x, hy, 15, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke();
+      ctx.fillStyle = '#111827';
+      ctx.beginPath(); ctx.roundRect(miguel.x - 19, hy - 3, 7, 14, 3); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(miguel.x + 12, hy - 3, 7, 14, 3); ctx.fill();
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(miguel.x - 19, hy + 3, 7, 3);
+      ctx.fillRect(miguel.x + 12, hy + 3, 7, 3);
+      ctx.restore();
+      const balloon = miguelBalloonText();
+      if (balloon) {
+        drawBalloon(miguel.x, miguel.y - CHAR_HEIGHT - 18,
+          balloon.length > 46 ? `${balloon.slice(0, 45)}…` : balloon);
+      }
+    },
+  });
   for (const person of state.people) {
     if (person.id === state.myId) continue;
     drawables.push({
@@ -941,6 +1415,8 @@ function render() {
     const near = state.nearAgent && state.nearAgent.id === agent.id;
     drawNamePlate(agent.x, agent.y + 20 - charBob(agent, agent.x) - h - 24, agent.name.split(' ')[0], agentStatus(agent.id), near);
   }
+  drawNamePlate(miguel.x, miguel.y + 20 - charBob(miguel, miguel.x) - CHAR_HEIGHT - 24,
+    'Miguel', recordingTask() ? 'trabalhando' : 'livre', false);
   for (const person of state.people) {
     if (person.id === state.myId) continue;
     drawNamePlate(person.x, person.y - 52, person.name, null, false);
@@ -967,6 +1443,10 @@ function drawMinimap(view) {
     mmCtx.arc(agent.x * sx, agent.y * sy, 2, 0, Math.PI * 2);
     mmCtx.fill();
   }
+  mmCtx.fillStyle = '#f97316';
+  mmCtx.beginPath();
+  mmCtx.arc(miguel.x * sx, miguel.y * sy, 2.6, 0, Math.PI * 2);
+  mmCtx.fill();
   const kImg = isGuest() ? null : charImage('kaique');
   if (kImg) {
     const mx = kaique.x * sx; const my = kaique.y * sy;
@@ -1046,6 +1526,11 @@ function update(dt) {
   }
 
   updateEllaRound(dt);
+  syncRestVisuals(dt);
+  if (miguel.path.length) {
+    const arrivedMiguel = followPath(miguel, dt, 150);
+    if (arrivedMiguel) miguel.moving = false;
+  } else miguel.moving = false;
   for (const agent of state.agents) {
     if (agent.path && agent.path.length) {
       const arrived = followPath(agent, dt, 145);
@@ -1090,9 +1575,12 @@ function update(dt) {
     if (d < nearestDist) { nearestDist = d; nearest = agent; }
   }
   state.nearAgent = nearest;
-  $('#prompt').hidden = !nearest || !$('#panel').hidden;
+  state.nearMiguel = !nearest && Math.hypot(miguel.x - kaique.x, miguel.y - kaique.y) < 72;
+  $('#prompt').hidden = (!nearest && !state.nearMiguel) || !$('#panel').hidden;
   if (nearest) {
     $('#prompt').innerHTML = `Pressione <strong>E</strong> ou toque para falar com <strong>${esc(nearest.name.split(' ')[0])}</strong>`;
+  } else if (state.nearMiguel) {
+    $('#prompt').innerHTML = 'Pressione <strong>E</strong> ou toque para abrir o <strong>Estúdio Podka</strong> com o Miguel';
   }
 
   savePosTimer += dt;
@@ -1152,6 +1640,7 @@ function bindInput() {
     if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key)) e.preventDefault();
     keys.add(key);
     if (key === 'e' && state.nearAgent) openAgentPanel(state.nearAgent.id);
+    else if (key === 'e' && state.nearMiguel) openPodkaPanel();
     if (key === 'escape') closePanel();
   });
   window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
@@ -1191,15 +1680,20 @@ function bindInput() {
       .map((a) => ({ a, d: Math.hypot(a.x - world.x, a.y - 6 - world.y) }))
       .filter(({ d }) => d < 30)
       .sort((p, q) => p.d - q.d)[0];
+    if (Math.hypot(miguel.x - world.x, miguel.y - 6 - world.y) < 34) {
+      openPodkaPanel();
+      return;
+    }
     if (clicked) {
       openAgentPanel(clicked.a.id);
       return;
     }
-    const furnitureHit = furniture.find((f) => ['board', 'meeting-table', 'sofa', 'counter'].includes(f.type)
+    const furnitureHit = furniture.find((f) => ['board', 'meeting-table', 'sofa', 'counter', 'podcast-table', 'podka-sign', 'noar-sign'].includes(f.type)
       && world.x >= f.x * TILE && world.x <= (f.x + f.w) * TILE
       && world.y >= f.y * TILE - 14 && world.y <= (f.y + f.h) * TILE);
     if (furnitureHit) {
-      if (furnitureHit.type === 'board') openObjectsPanel('quadro');
+      if (['podcast-table', 'podka-sign', 'noar-sign'].includes(furnitureHit.type)) openPodkaPanel();
+      else if (furnitureHit.type === 'board') openObjectsPanel('quadro');
       else if (furnitureHit.type === 'meeting-table') {
         if (isGuest()) toast('A mesa de reunião é privada durante a reunião. Use o Chat para falar com quem está presente.');
         else openMeetingsPanel();
@@ -1477,6 +1971,7 @@ function taskCardHtml(task, { showAgent = true } = {}) {
         <span class="tag ${statusTag}">${TASK_STATUS[task.status] || esc(task.status)}</span>
         <span>Prioridade ${PRIORITY_LABEL[task.priority] || esc(task.priority)}</span>
         ${showAgent && task.agentName ? `<span>com ${esc(task.agentName)}</span>` : ''}
+        ${taskFrontLabel(task) ? `<span class="tag blue">Frente: ${esc(taskFrontLabel(task))}</span>` : ''}
         ${task.url ? `<a href="${esc(task.url)}" target="_blank" rel="noopener">Issue #${task.id}</a>` : ''}
       </div>
       ${task.description ? `<p class="muted">${esc(task.description)}</p>` : ''}
@@ -1524,6 +2019,7 @@ function reopenCurrentPanel() {
   else if (currentPanel.kind === 'approvals') openApprovalsPanel();
   else if (currentPanel.kind === 'participants') openParticipantsPanel();
   else if (currentPanel.kind === 'meetings') openMeetingsPanel();
+  else if (currentPanel.kind === 'podka') openPodkaPanel();
 }
 
 function bindTaskButtons(container) {
@@ -1641,7 +2137,7 @@ function openAgentPanel(agentId, keepScroll = false) {
       method: 'POST',
       body: JSON.stringify({
         title: $('#task-title').value.trim(),
-        description: $('#task-desc').value.trim(),
+        description: `${$('#task-desc').value.trim()}\n${frontContext(detectFront(`${$('#task-title').value} ${$('#task-desc').value}`, agent), $('#task-title').value.trim())}`.trim(),
         priority: $('#task-priority').value,
         agentId: agent.id,
         agentName: agent.name,
@@ -1665,6 +2161,300 @@ function openAgentPanel(agentId, keepScroll = false) {
   if (editBtn) editBtn.addEventListener('click', () => openAgentForm(agent));
   const deleteBtn = $('#delete-agent');
   if (deleteBtn) deleteBtn.addEventListener('click', () => deleteAgent(agent));
+}
+
+/* ===== Frentes de origem: contexto e treinamento da delegação ===== */
+const FRONTS = [
+  { id: 'podcast', label: 'Podcast Podka', keys: /podka|podcast|epis[oó]dio|gravar|miguel/,
+    rules: 'Ella e Miguel Costa gravam juntos; Ella abre como anfitriã digital, debate leve e amigável com o Miguel questionando/provocando, opiniões e sugestões práticas dos dois, Ella fecha nomeando os dois. Vozes e tom sempre os mesmos; aparência do Miguel idêntica (óculos, barba aparada, polo preta). Autonomia criativa total da Ella no tema. Nunca inventar episódio publicado: registrar resultado e link reais.' },
+  { id: 'instagram', label: 'Instagram', keys: /instagram|post|reel|carrossel|seguidor|katec|legenda|stories?/,
+    rules: 'Grade @kaiqueaurelio.ai e @decode.analytics; conteúdo só programa/publica após o “liberado” do Kaique, carrossel slide a slide; boas-vindas a novos seguidores com texto aprovado, sem repetir; Katec Dicas diário às 11:20 com fechamento da Academy; nada simulado, métrica real.' },
+  { id: 'vagas', label: 'Currículo e vagas', keys: /curr[ií]culo|vaga|candidatura|gupy|est[aá]gio|emprego|entrevista/,
+    rules: 'Curadoria qualidade acima de quantidade; candidaturas só pela Gupy por padrão, portal fora só com liberação nomeada; empresa final direta com salário/turno/local/contrato claros; documentos só com aprovação e próximo passo com data, hora e local; declarar respostas padrão usadas.' },
+  { id: 'whatsapp', label: 'WhatsApp de vendas', keys: /whatsapp|cliente|venda|pix|cat[aá]logo|caneca|camiseta|personalizado/,
+    rules: 'Só clientes de venda com produto/preço confirmados; fechar com Pix e avisar o Kaique; pessoal, grupos e fora de venda sem resposta automática; IA do WhatsApp Business nunca desativar; produção só após Pix confirmado por extrato/print.' },
+  { id: 'propostas', label: 'Clientes e propostas', keys: /proposta|or[cç]amento|follow-?up|comercial/,
+    rules: 'Mensagem externa nova só com aprovação do Kaique, destinatário e texto completo mostrados antes; enviar exatamente a versão aprovada; valores só os combinados, sem inventar preço/prazo.' },
+  { id: 'apps', label: 'Apps e repositórios', keys: /app|site|github|reposit[oó]rio|academy|pineapple|nutrax|desabafo|deploy|bug|c[oó]digo/,
+    rules: 'Auditar, corrigir preservando identidade e dados; o que está quebrado se faz funcionar; conferir como visitante e logado antes de dizer que está no ar; declarar o que é novo, o que já existia e o que depende de propagação.' },
+  { id: 'financeiro', label: 'Financeiro e organização', keys: /financeiro|cobran[cç]a|fluxo de caixa|agenda|relat[oó]rio|precifica/,
+    rules: 'Gasto e compromisso precisam do ok do Kaique; valores só de fonte real, sem inventar; Pix direto pode não aparecer na SumUp — confirmar por extrato/print.' },
+  { id: 'linkedin', label: 'LinkedIn', keys: /linkedin/,
+    rules: 'Post diário “Construindo em público” baseado em projeto real do GitHub, publicação direta autorizada, reportar o link depois; nunca mencionar a Academy fora de post sobre ela; sem inventar commit ou resultado.' },
+];
+function detectFront(text, agent) {
+  const hay = `${text || ''}`.toLowerCase();
+  const byKey = FRONTS.find((f) => f.keys.test(hay));
+  if (byKey) return byKey;
+  const dept = agent && agent.department;
+  if (dept === 'Marketing e Conteúdo') return FRONTS[1];
+  if (dept === 'Atendimento e Vendas') return FRONTS[3];
+  if (dept === 'Tecnologia e Projetos') return FRONTS[5];
+  if (dept === 'Financeiro e Organização') return FRONTS[6];
+  return { id: 'geral', label: 'Geral do escritório', rules: 'Autorização geral: qualquer agente pode fazer qualquer tarefa, Ella coordena e executa. Senha/código, gasto, publicação ou mensagem externa fora das autorizações nomeadas e compromissos precisam do ok do Kaique. Nada simulado.' };
+}
+function frontContext(front, original) {
+  return `Frente de origem: ${front.label}.\nRegras/treinamento da frente: ${front.rules}${original ? `\nPedido original do Kaique: “${original}”` : ''}`;
+}
+function taskFrontLabel(task) {
+  const m = String(task.description || '').match(/Frente de origem:\s*([^.\n]+)/);
+  return m ? m[1].trim() : null;
+}
+
+function openPodkaPanel() {
+  currentPanel = { kind: 'podka' };
+  const episodes = podkaTasks();
+  const rec = recordingTask();
+  const heroMiguel = (window.CHAR_AVATARS || {}).miguel;
+  const heroElla = (window.CHAR_AVATARS || {}).ella;
+  openPanel('Estúdio Podka', `
+    <div class="agent-hero">
+      ${heroElla ? `<img src="${heroElla}" alt="Ella Ribeiro">` : ''}
+      ${heroMiguel ? `<img src="${heroMiguel}" alt="Miguel Costa">` : ''}
+      <div>
+        <span class="tag ${rec ? 'warn' : 'ok'}">${rec ? '● NO AR — gravando agora' : 'Estúdio livre'}</span>
+        <p style="margin:8px 0 0">Ella Ribeiro e Miguel Costa gravam aqui os episódios do <strong>Podka Podcast</strong>. A Ella tem autonomia criativa total no tema (“o podcast é teu”); cada episódio é uma tarefa real na fila dela.</p>
+      </div>
+    </div>
+    ${configPendingNotice()}
+    ${isGuest() ? '<p class="muted">Você está visitando o escritório. Gravar episódio é só do Kaique; acompanhe pelo Chat.</p>' : `
+    <h3>Gravar episódio</h3>
+    <form id="podka-form">
+      <label for="podka-theme">Tema (opcional — vazio, a Ella escolhe)</label>
+      <input id="podka-theme" type="text" maxlength="140" placeholder="Ex.: IA no dia a dia, nostalgia, games…">
+      <div id="podka-feedback"></div>
+      <button type="submit" class="btn btn-primary btn-block">🎙️ Gravar episódio</button>
+    </form>`}
+    <h3>Episódios (${episodes.length})</h3>
+    ${episodes.length ? episodes.map((t) => `
+      <article class="task-card">
+        <strong>${esc(t.title.replace(/^Podka:\s*/i, ''))}</strong>
+        <div class="meta">
+          <span class="tag ${t.status === 'em_andamento' ? 'warn' : t.status === 'concluida' ? 'ok' : t.status === 'aguardando_aprovacao' ? 'blue' : ''}">${PODKA_STATUS[t.status] || esc(t.status)}</span>
+          <span>com Ella e Miguel</span>
+          <span>${new Date(t.createdAt).toLocaleDateString('pt-BR')}</span>
+        </div>
+        ${t.result ? `<p><strong>Resultado:</strong> ${esc(t.result)}</p>` : ''}
+        ${t.resultUrl ? `<p><a href="${esc(t.resultUrl)}" target="_blank" rel="noopener">Ouvir episódio</a></p>` : ''}
+        ${!isGuest() && t.status === 'a_fazer' ? `<div class="actions"><button class="btn btn-primary btn-small" data-podka-start="${t.id}" type="button">Começar gravação agora</button></div>` : ''}
+        ${!isGuest() && t.status === 'em_andamento' ? `<div class="actions"><button class="btn btn-small" data-podka-end="${t.id}" type="button">Encerrar gravação</button></div>` : ''}
+      </article>`).join('')
+      : '<p class="muted">Nenhum episódio registrado ainda. Aperte “Gravar episódio” e a Ella vem pro estúdio com o Miguel.</p>'}
+  `);
+  const form = $('#podka-form');
+  if (form) form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const theme = $('#podka-theme').value.trim();
+    const submit = e.target.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    const res = await api('/api/tasks', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: `Podka: ${theme || 'episódio novo — tema livre da Ella'}`,
+        description: `${PODKA_MARKER} Gravar episódio do Podka Podcast no Estúdio Podka, com Ella Ribeiro e Miguel Costa. Tema: ${theme || 'livre — autonomia criativa total da Ella (o podcast é dela)'}.\n${frontContext(FRONTS[0], theme ? `Gravar episódio sobre ${theme}` : 'Gravar podcast')}`,
+        priority: 'media',
+        agentId: 'ella',
+        agentName: 'Ella Ribeiro',
+        department: 'Marketing e Conteúdo',
+      }),
+    });
+    if (res.status === 201) {
+      toast('Episódio criado na fila da Ella. Ela pega, vem pro estúdio e o NO AR acende.');
+      await refreshTasks();
+      openPodkaPanel();
+    } else {
+      $('#podka-feedback').innerHTML = `<div class="notice error">${esc(res.data.message || 'Não consegui criar o episódio. Tente de novo.')}</div>`;
+      submit.disabled = false;
+    }
+  });
+  $('#panel-body').querySelectorAll('[data-podka-start]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      const res = await api('/api/tasks', {
+        method: 'PATCH',
+        body: JSON.stringify({ id: Number(btn.dataset.podkaStart), status: 'em_andamento' }),
+      });
+      if (res.ok) { toast('● NO AR! A Ella está vindo pro estúdio gravar com o Miguel.'); await refreshTasks(); openPodkaPanel(); }
+      else { toast(res.data.message || 'Não consegui começar a gravação.', 'warn'); btn.disabled = false; }
+    });
+  });
+  $('#panel-body').querySelectorAll('[data-podka-end]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      const res = await api('/api/tasks', {
+        method: 'PATCH',
+        body: JSON.stringify({ id: Number(btn.dataset.podkaEnd), status: 'aguardando_aprovacao' }),
+      });
+      if (res.ok) { toast('Gravação encerrada. Episódio aguardando publicação; a Ella volta pra Diretoria.'); await refreshTasks(); openPodkaPanel(); }
+      else { toast(res.data.message || 'Não consegui encerrar a gravação.', 'warn'); btn.disabled = false; }
+    });
+  });
+}
+
+/* ===== Comando por voz: Kaique fala, agente responde por voz =====
+   Reconhecimento de fala do navegador (permissão explícita ao clicar)
+   e resposta sintetizada com voz própria por agente. Sem suporte,
+   aviso honesto e o mesmo comando por texto — nenhum botão morto.
+   Comando vira tarefa REAL delegada, com contexto da frente. */
+function speakAs(agentId, text) {
+  if (!window.speechSynthesis) return false;
+  const utter = new SpeechSynthesisUtterance(text);
+  utter.lang = 'pt-BR';
+  const voices = window.speechSynthesis.getVoices().filter((v) => /^pt/i.test(v.lang));
+  const female = voices.find((v) => /maria|francisca|luciana|camila|vitoria|vitória|fernanda|female|feminina/i.test(v.name));
+  const male = voices.find((v) => /daniel|ricardo|felipe|male|masculina/i.test(v.name));
+  const femaleAgents = ['ella', 'bia', 'camila', 'paula', 'nina', 'gabi', 'julia', 'maya', 'alice', 'sofia', 'sara', 'larissa', 'marina', 'lina', 'beatriz', 'renata'];
+  const isFemale = femaleAgents.includes(agentId);
+  utter.voice = (isFemale ? female : male) || voices[0] || null;
+  const seed = [...String(agentId)].reduce((acc, c) => acc + c.charCodeAt(0), 0);
+  utter.pitch = isFemale ? 1.05 + (seed % 5) * 0.04 : 0.82 + (seed % 5) * 0.04;
+  utter.rate = 1.02;
+  window.speechSynthesis.cancel();
+  window.speechSynthesis.speak(utter);
+  return true;
+}
+
+async function createDelegatedTask({ title, description, agent, front, original, priority = 'media', startNow = false }) {
+  const res = await api('/api/tasks', {
+    method: 'POST',
+    body: JSON.stringify({
+      title,
+      description: `${description}\n${frontContext(front, original)}`,
+      priority,
+      agentId: agent.id,
+      agentName: agent.name,
+      department: agent.department,
+    }),
+  });
+  if (res.status !== 201) return res;
+  if (startNow) {
+    await api('/api/tasks', {
+      method: 'PATCH',
+      body: JSON.stringify({ id: res.data.task.id, status: 'em_andamento' }),
+    });
+  }
+  await refreshTasks();
+  return res;
+}
+
+async function runVoiceCommand(rawText) {
+  const text = String(rawText || '').trim();
+  if (!text) return 'Não ouvi o comando. Tenta de novo ou escreve aqui.';
+  const lower = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  // “Ella, gravar podcast [sobre X]” — cria episódio e já entra gravando.
+  if (/gravar|grava/.test(lower) && /podka|podcast/.test(lower)) {
+    const themeMatch = text.match(/sobre\s+(.+)$/i);
+    const theme = themeMatch ? themeMatch[1].trim() : '';
+    const ella = state.agents.find((a) => a.id === 'ella');
+    const res = await createDelegatedTask({
+      title: `Podka: ${theme || 'episódio novo — tema livre da Ella'}`,
+      description: `${PODKA_MARKER} Gravar episódio do Podka Podcast no Estúdio Podka, com Ella Ribeiro e Miguel Costa. Tema: ${theme || 'livre — autonomia criativa total da Ella (o podcast é dela)'}.`,
+      agent: ella, front: FRONTS[0], original: text, startNow: true,
+    });
+    if (res.status === 201) {
+      return { agentId: 'ella', reply: `Pode deixar, Kaique. Pegando o Miguel e indo pro Estúdio Podka${theme ? ` gravar sobre ${theme}` : ''}. NO AR aceso.` };
+    }
+    return { agentId: 'ella', reply: res.data.message || 'Não consegui criar o episódio agora.' };
+  }
+  // “<Nome>, <tarefa>” ou “delegar para <Nome>: <tarefa>”.
+  const norm = (v) => v.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  let agent = null;
+  let taskText = text;
+  const miguelNamed = /^miguel\b/.test(lower);
+  if (miguelNamed) {
+    taskText = text.replace(/^miguel(\s+costa)?[,\s:]+/i, '');
+    const ella = state.agents.find((a) => a.id === 'ella');
+    const res = await createDelegatedTask({
+      title: taskText.slice(0, 180) || 'Tarefa do Miguel no Podka',
+      description: 'Pedido direto ao Miguel Costa no Estúdio Podka, executado com a Ella.',
+      agent: ella, front: FRONTS[0], original: text,
+    });
+    return { agentId: 'miguel', reply: res.status === 201
+      ? `Fechado, Kaique. Eu e a Ella já estamos nisso aqui no estúdio.`
+      : (res.data.message || 'Não consegui registrar agora.') };
+  }
+  for (const candidate of state.agents) {
+    const first = norm(candidate.name.split(' ')[0]);
+    const patterns = [
+      new RegExp(`^${first}(\\s+${norm(candidate.name.split(' ')[1] || '')})?[,\\s:]+`, 'i'),
+      new RegExp(`delegar? (para|pra) ${first}[,\\s:]+`, 'i'),
+    ];
+    for (const re of patterns) {
+      if (re.test(lower)) {
+        agent = candidate;
+        taskText = text.replace(new RegExp(`^[^,\\n:]{0,40}[,\\n:]\\s*`), '').trim() || text;
+        break;
+      }
+    }
+    if (agent) break;
+  }
+  if (!agent) agent = state.agents.find((a) => a.id === 'ella');
+  const front = detectFront(text, agent);
+  const title = taskText.replace(/^(por favor|pfv)[,\s]+/i, '').slice(0, 180);
+  const res = await createDelegatedTask({
+    title: title.charAt(0).toUpperCase() + title.slice(1),
+    description: `Tarefa delegada por comando de voz no escritório, frente ${front.label}.`,
+    agent, front, original: text,
+  });
+  const firstName = agent.name.split(' ')[0];
+  return {
+    agentId: agent.id,
+    reply: res.status === 201
+      ? (agent.id === 'ella'
+        ? `Pode deixar comigo, Kaique. Já registrei na frente ${front.label} e vou fazer.`
+        : `Aqui é ${firstName}. Recebi, já vou fazer na minha mesa. Frente ${front.label} registrada.`)
+      : (res.data.message || 'Não consegui registrar a tarefa agora.'),
+  };
+}
+
+function openVoiceCommandPanel() {
+  currentPanel = { kind: 'voice-command' };
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  openPanel('Falar com o escritório', `
+    <p class="muted">Fale um comando e o agente certo responde por voz e já vai fazer. Exemplos: <strong>“Ella, gravar podcast”</strong>, <strong>“Léo, preparar o post de amanhã”</strong>, <strong>“Bia, conferir as mensagens de venda”</strong>.</p>
+    ${Recognition
+      ? '<button class="btn btn-primary btn-block" id="voice-listen" type="button">🎤 Falar agora</button><p class="muted" id="voice-status">O microfone só liga quando você apertar, com a permissão do navegador.</p>'
+      : '<div class="notice warn"><strong>Este navegador não suporta reconhecimento de fala.</strong> Sem problema: escreva o comando aqui embaixo que funciona do mesmo jeito, e a resposta continua por voz se o navegador tiver síntese.</div>'}
+    <form id="voice-command-form">
+      <label for="voice-command-text">Comando</label>
+      <input id="voice-command-text" type="text" maxlength="300" placeholder="Ella, gravar podcast">
+      <button type="submit" class="btn btn-block">Enviar comando</button>
+    </form>
+    <div id="voice-reply"></div>
+  `);
+  const run = async (text) => {
+    const box = $('#voice-reply');
+    box.innerHTML = '<p class="muted">Delegando…</p>';
+    const { agentId, reply } = await runVoiceCommand(text);
+    const spoke = speakAs(agentId, reply);
+    box.innerHTML = `<div class="notice info"><strong>Resposta:</strong> ${esc(reply)}${spoke ? '' : ' <span class="muted">(sem síntese de voz neste navegador)</span>'}</div>`;
+  };
+  $('#voice-command-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    run($('#voice-command-text').value);
+  });
+  const listenBtn = $('#voice-listen');
+  if (listenBtn) listenBtn.addEventListener('click', () => {
+    const recognition = new Recognition();
+    recognition.lang = 'pt-BR';
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    $('#voice-status').textContent = 'Ouvindo… pode falar.';
+    listenBtn.disabled = true;
+    recognition.onresult = (event) => {
+      const transcript = event.results[0][0].transcript;
+      $('#voice-command-text').value = transcript;
+      $('#voice-status').textContent = `Ouvi: “${transcript}”`;
+      run(transcript);
+    };
+    recognition.onerror = (event) => {
+      $('#voice-status').textContent = event.error === 'not-allowed'
+        ? 'Microfone não autorizado. Libere a permissão no navegador ou escreva o comando.'
+        : 'Não consegui ouvir. Tenta de novo ou escreve o comando.';
+    };
+    recognition.onend = () => { listenBtn.disabled = false; };
+    recognition.start();
+  });
 }
 
 function openTasksPanel() {
@@ -2097,6 +2887,8 @@ function bindHud() {
   $('#btn-rooms').addEventListener('click', openRoomsPanel);
   $('#btn-invites').addEventListener('click', openInvitesPanel);
   $('#btn-objects').addEventListener('click', () => openObjectsPanel());
+  const cmdBtn = $('#btn-command');
+  if (cmdBtn) cmdBtn.addEventListener('click', openVoiceCommandPanel);
   const voiceBtn = $('#btn-voice');
   if (voiceBtn) voiceBtn.addEventListener('click', toggleVoice);
   $('#ella-hud').addEventListener('click', () => openAgentPanel('ella'));
@@ -2116,24 +2908,43 @@ function bindHud() {
     if (!q) { results.hidden = true; return; }
     const roomMatches = ROOMS.filter((r) => r.name.toLowerCase()
       .normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(q));
+    const miguelMatch = 'miguel costa podka podcast estudio'.includes(q) || q.length >= 3 && 'miguel'.startsWith(q);
     const matches = state.agents.filter((a) => {
       const hay = `${a.name} ${a.department} ${a.role}`.toLowerCase()
         .normalize('NFD').replace(/[̀-ͯ]/g, '');
       return hay.includes(q);
     }).slice(0, 8);
     results.innerHTML = (matches.length || roomMatches.length)
-      ? roomMatches.map((r) => `<button type="button" data-search-room="${esc(r.id)}">
+      ? (miguelMatch ? `<button type="button" data-search-miguel="1">
+          <span>Miguel Costa</span><small>Estúdio Podka · co-host</small></button>` : '')
+        + roomMatches.map((r) => `<button type="button" data-search-room="${esc(r.id)}">
           <span>${esc(r.name)}</span><small>Sala · teleportar</small></button>`).join('')
         + matches.map((a) => `<button type="button" data-search-agent="${esc(a.id)}">
           <span>${esc(a.name)}</span><small>${esc(a.department)}</small></button>`).join('')
       : '<button type="button" disabled><span>Nada encontrado</span></button>';
     results.hidden = false;
+    results.querySelectorAll('[data-search-miguel]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        results.hidden = true;
+        search.value = '';
+        search.blur();
+        const st = studioRoom();
+        kaique.x = (st.x + 14) * TILE;
+        kaique.y = (st.y + 7) * TILE;
+        kaique.path = [];
+        introFrame = false;
+        cameraManual = false;
+        camera.x = kaique.x; camera.y = kaique.y;
+        openPodkaPanel();
+        heartbeat();
+      });
+    });
     results.querySelectorAll('[data-search-room]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const room = ROOMS.find((r) => r.id === btn.dataset.searchRoom);
         if (!room) return;
-        kaique.x = room.id === 'big-boss' ? 23 * TILE : (room.x + Math.floor(room.w / 2)) * TILE;
-        kaique.y = room.id === 'big-boss' ? 11 * TILE : (room.y + room.h - 2) * TILE + 14;
+        kaique.x = room.id === 'big-boss' ? 23 * TILE : room.id === 'area-verde' ? (room.x + 8) * TILE : (room.x + Math.floor(room.w / 2)) * TILE;
+        kaique.y = room.id === 'big-boss' ? 11 * TILE : room.id === 'area-verde' ? 45 * TILE : (room.y + room.h - 2) * TILE + 14;
         kaique.path = [];
         introFrame = false;
         cameraManual = false;
@@ -2507,8 +3318,8 @@ function openRoomsPanel() {
     btn.addEventListener('click', () => {
       const room = ROOMS.find((r) => r.id === btn.dataset.teleport);
       if (!room) return;
-      kaique.x = room.id === 'big-boss' ? 23 * TILE : (room.x + Math.floor(room.w / 2)) * TILE;
-      kaique.y = room.id === 'big-boss' ? 11 * TILE : (room.y + room.h - 2) * TILE + 14;
+      kaique.x = room.id === 'big-boss' ? 23 * TILE : room.id === 'area-verde' ? (room.x + 8) * TILE : (room.x + Math.floor(room.w / 2)) * TILE;
+      kaique.y = room.id === 'big-boss' ? 11 * TILE : room.id === 'area-verde' ? 45 * TILE : (room.y + room.h - 2) * TILE + 14;
       kaique.path = [];
       introFrame = false;
       cameraManual = false;
@@ -2795,7 +3606,7 @@ async function enterOffice() {
     initial.className = 'kaique-avatar';
     initial.textContent = (state.guestName || 'C').slice(0, 1).toUpperCase();
     avatarEl.replaceWith(initial);
-    if (!saved) { kaique.x = 16 * TILE; kaique.y = 37 * TILE; camera.x = kaique.x; camera.y = kaique.y; }
+    if (!saved) { kaique.x = 16 * TILE; kaique.y = 44 * TILE; camera.x = kaique.x; camera.y = kaique.y; }
   }
   const ok = await loadOfficeData();
   if (!ok) return;
@@ -2821,7 +3632,7 @@ async function enterOffice() {
   setInterval(async () => {
     await refreshTasks();
     if (!$('#panel').hidden && currentPanel
-      && ['tasks', 'approvals', 'participants'].includes(currentPanel.kind)) {
+      && ['tasks', 'approvals', 'participants', 'podka'].includes(currentPanel.kind)) {
       reopenCurrentPanel();
     }
   }, 15_000);
