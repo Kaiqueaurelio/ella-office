@@ -17,7 +17,7 @@ for (const room of ['big-boss', 'diretoria', 'podka', 'reuniao', 'mesas', 'desca
 }
 assert.equal(map.tilesets[0].image, 'tileset.png');
 // Personagens customizados: um sprite próprio por agente, todos distintos.
-const { CHARACTERS, spritePixels } = await import('./workadventure-characters.mjs');
+const { CHARACTERS, spritePixels, KAIQUE, kaiquePng, kaiqueWokaPng } = await import('./workadventure-characters.mjs');
 assert.equal(CHARACTERS.length, 32, '32 personagens customizados');
 assert.deepEqual(CHARACTERS.map((c) => c.id), agents.map((a) => a.id), 'ordem dos sprites = ordem dos agentes');
 const hashes = new Set(CHARACTERS.map((c) => Buffer.from(spritePixels(c)).toString('base64')));
@@ -34,6 +34,11 @@ agents.forEach((a, idx) => {
   assert.ok(a.look && a.appearance && a.appearance.shirt, `aparência registrada de ${a.id}`);
 });
 assert.equal(charLayer.data.filter(Boolean).length, 32, 'exatamente 32 personagens no mapa');
+assert.equal(KAIQUE.id, 'kaique', 'personagem do Kaique definido');
+assert.ok(kaiquePng().length > 100 && kaiqueWokaPng().length > 100, 'PNGs do Kaique gerados');
+const entry = readFileSync(path.join(root, 'workadventure/index.html'), 'utf8');
+assert.ok(entry.includes('Entrar como Kaique') && entry.includes('kaique.png'), 'entrada pronta do Kaique');
+assert.ok(entry.includes('Adicionar à Tela de Início'), 'instrução pra ficar salvo no aparelho');
 const script = readFileSync(path.join(root, 'workadventure/script.js'), 'utf8');
 assert.ok(script.includes('ella-office.vercel.app/api/ella'), 'script usa a ponte');
 assert.ok(!/ELLA_API_TOKEN|Bearer/.test(script), 'script sem token');

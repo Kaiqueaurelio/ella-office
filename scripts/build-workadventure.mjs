@@ -3,7 +3,7 @@
 // (binário não vai pelo push de texto). characters.png traz os 32
 // personagens customizados, um sprite próprio por agente.
 import { writeFileSync, mkdirSync } from 'node:fs';
-import { CHARACTERS, charactersSheetPng } from './workadventure-characters.mjs';
+import { CHARACTERS, charactersSheetPng, kaiquePng, kaiqueWokaPng } from './workadventure-characters.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -14,3 +14,7 @@ console.log('workadventure/tileset.png gerado');
 writeFileSync(path.join(dir, 'characters.png'), charactersSheetPng());
 writeFileSync(path.join(dir, 'characters.json'), JSON.stringify(CHARACTERS, null, 1));
 console.log(`workadventure/characters.png gerado (${CHARACTERS.length} personagens customizados)`);
+
+writeFileSync(path.join(dir, 'kaique.png'), kaiquePng());
+writeFileSync(path.join(dir, 'kaique-woka.png'), kaiqueWokaPng());
+console.log('workadventure/kaique.png e kaique-woka.png gerados (personagem do Kaique)');

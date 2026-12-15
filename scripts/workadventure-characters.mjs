@@ -51,13 +51,13 @@ const FONT = {
   C: ['011', '100', '100', '100', '011'], D: ['110', '101', '101', '101', '110'],
   E: ['111', '100', '110', '100', '111'], F: ['111', '100', '110', '100', '100'],
   G: ['011', '100', '101', '101', '011'], I: ['111', '010', '010', '010', '111'],
-  J: ['001', '001', '001', '101', '010'], L: ['100', '100', '100', '100', '111'],
+  J: ['001', '001', '001', '101', '010'], K: ['101', '110', '100', '110', '101'], L: ['100', '100', '100', '100', '111'],
   M: ['101', '111', '111', '101', '101'], N: ['101', '111', '111', '111', '101'],
   O: ['010', '101', '101', '101', '010'], P: ['110', '101', '110', '100', '100'],
   R: ['110', '101', '110', '101', '101'], S: ['011', '100', '010', '001', '110'],
   T: ['111', '010', '010', '010', '010'],
 };
-const INITIAL = { ella: 'E', bia: 'B', rafa: 'R', camila: 'C', diego: 'D', paula: 'P', igor: 'I', leo: 'L', nina: 'N', gabi: 'G', enzo: 'E', julia: 'J', caio: 'C', teo: 'T', maya: 'M', ruan: 'R', alice: 'A', bruno: 'B', sofia: 'S', ivo: 'I', sara: 'S', pedro: 'P', larissa: 'L', felipe: 'F', marina: 'M', otto: 'O', lina: 'L', andre: 'A', beatriz: 'B', thiago: 'T', renata: 'R', miguel: 'M' };
+const INITIAL = { kaique: 'K', ella: 'E', bia: 'B', rafa: 'R', camila: 'C', diego: 'D', paula: 'P', igor: 'I', leo: 'L', nina: 'N', gabi: 'G', enzo: 'E', julia: 'J', caio: 'C', teo: 'T', maya: 'M', ruan: 'R', alice: 'A', bruno: 'B', sofia: 'S', ivo: 'I', sara: 'S', pedro: 'P', larissa: 'L', felipe: 'F', marina: 'M', otto: 'O', lina: 'L', andre: 'A', beatriz: 'B', thiago: 'T', renata: 'R', miguel: 'M' };
 
 function rgb(hex) {
   const n = parseInt(hex.slice(1), 16);
@@ -202,3 +202,23 @@ export function charactersSheetPng() {
   });
   return encodePng(W, H, sheet);
 }
+
+// Personagem do Kaique (dono): camiseta branca, jeans azul, tênis branco,
+// cabelo curto e barba — mesmo visual do avatar dele no Ella Office.
+export const KAIQUE = { id: 'kaique', skin: '#c68863', hair: '#241a12', shirt: '#ffffff', pants: '#2f5fb2', shoes: '#ffffff', hairStyle: 'curto', accessory: 'barba', look: 'cabelo curto, barba, camiseta branca, jeans azul e tênis branco' };
+
+// Folha Woka do Kaique (96x128 = 3 quadros x 4 direções de 32x32),
+// formato de personagem do WorkAdventure, gerada no build.
+export function kaiqueWokaPng() {
+  const W = 96, H = 128;
+  const sheet = new Uint8Array(W * H * 4);
+  const px = spritePixels(KAIQUE);
+  for (let row = 0; row < 4; row++) for (let col = 0; col < 3; col++) {
+    const ox = col * 32, oy = row * 32, bob = col === 1 ? 0 : 1;
+    for (let y = 0; y < 32 - bob; y++) {
+      sheet.set(px.subarray(y * 128, y * 128 + 128), ((oy + y + bob) * W + ox) * 4);
+    }
+  }
+  return encodePng(W, H, sheet);
+}
+export function kaiquePng() { return encodePng(32, 32, spritePixels(KAIQUE)); }

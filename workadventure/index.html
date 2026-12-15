@@ -10,6 +10,10 @@
   a.btn{display:inline-block;background:#2e9e5b;color:#fff;padding:14px 22px;border-radius:12px;text-decoration:none;font-weight:700}
   code{background:#16294d;padding:2px 6px;border-radius:6px}
   li{margin:6px 0}
+  .card{background:#12264a;border:1px solid #2a4a7f;border-radius:16px;padding:18px;margin:20px 0}
+  .kaique{display:flex;gap:16px;align-items:center}
+  .kaique img{width:96px;height:96px;image-rendering:pixelated;background:#1a3560;border-radius:12px}
+  button{background:#2a4a7f;color:#fff;border:0;padding:12px 18px;border-radius:12px;font-weight:700}
 </style>
 </head>
 <body>
@@ -19,7 +23,30 @@
   representados no mapa, cada um com personagem customizado próprio, status real da fila do Ella Office e delegação que
   vira tarefa de verdade. A casa principal continua sendo o
   <a href="https://ella-office.vercel.app" style="color:#8fd0ff">Ella Office</a>.</p>
-  <p><a class="btn" href="https://play.workadventu.re/_/global/ella-office.vercel.app/workadventure/decode-ella-office.tmj">Entrar no escritório</a></p>
+
+  <div class="card">
+    <div class="kaique">
+      <img src="kaique.png" alt="Personagem do Kaique: cabelo curto, barba, camiseta branca, jeans azul e tênis branco">
+      <div>
+        <h2 style="margin:0 0 6px">Entrar como Kaique</h2>
+        <p style="margin:0">Seu personagem já está criado: <strong>Kaique</strong>, cabelo curto,
+        barba, camiseta branca, jeans azul e tênis branco.</p>
+      </div>
+    </div>
+    <p><a class="btn" href="https://play.workadventu.re/_/global/ella-office.vercel.app/workadventure/decode-ella-office.tmj">Entrar no escritório como Kaique</a></p>
+    <p><button type="button" id="copiar">Copiar link de entrada</button></p>
+    <h3>Pra não criar o personagem toda hora</h3>
+    <ol>
+      <li>Abra o link acima <strong>no Safari ou Chrome do aparelho</strong> (não dentro de outro app: a janela interna apaga o personagem salvo).</li>
+      <li>Na primeira vez, escreva o nome <strong>Kaique</strong> e monte o visual igual ao da foto: cabelo curto, barba, camiseta branca e jeans azul.</li>
+      <li>Entre uma vez. O WorkAdventure salva nome e personagem <strong>no navegador desse aparelho</strong> — nas próximas vezes ele já entra pronto, sem criar de novo.</li>
+      <li>Pra ficar fácil: no Safari, toque em Compartilhar → <strong>Adicionar à Tela de Início</strong>. Abra sempre por esse ícone, no mesmo navegador, sem aba privada e sem limpar os dados do site.</li>
+    </ol>
+    <p>Limite sincero do plano gratuito: não existe link que já injete nome/avatar de fora,
+    nem avatar customizado enviado por nós (isso é recurso pago do WorkAdventure).
+    O que fica salvo é no seu navegador; trocou de aparelho ou limpou os dados, monta uma vez de novo.</p>
+  </div>
+
   <h2>No chat do mapa</h2>
   <ul>
     <li><code>status</code> — fila real agora</li>
@@ -31,5 +58,12 @@
   <p>Chegue perto de um agente para ver o status real dele. Limite do plano
   gratuito do WorkAdventure: até 10 pessoas simultâneas na sala.</p>
 </main>
+<script>
+document.getElementById('copiar').addEventListener('click', async function () {
+  var link = 'https://play.workadventu.re/_/global/ella-office.vercel.app/workadventure/decode-ella-office.tmj';
+  try { await navigator.clipboard.writeText(link); this.textContent = 'Link copiado!'; }
+  catch (e) { this.textContent = link; }
+});
+</script>
 </body>
 </html>
