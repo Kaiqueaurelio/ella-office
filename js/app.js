@@ -2126,11 +2126,75 @@ async function refreshTasks() {
   const res = await api('/api/tasks');
   if (res.ok) {
     state.tasks = res.data.tasks || [];
+    notifyTaskChanges(prevTasks, state.tasks);
     syncWorkVisuals(prevTasks);
     state.configPending = Boolean(res.data.configPending);
     updateEllaHud();
   }
   return res;
+}
+
+/* ================= Avisos no aparelho =================
+   Notificação do navegador (grátis, sem servidor de push) quando uma
+   tarefa conclui ou passa a esperar aprovação do Kaique. Só com
+   permissão explícita dele e só quando a aba não está na frente. */
+function updateNotifyButton() {
+  const btn = $('#btn-notify');
+  if (!btn) return;
+  const on = 'Notification' in window && Notification.permission === 'granted'
+    && readLocal('ella-office:notify', true) !== false;
+  btn.classList.toggle('media-on', on);
+  btn.setAttribute('aria-pressed', String(on));
+  btn.textContent = on ? '🔔 Avisos ligados' : '🔔 Avisos';
+}
+
+async function toggleNotifications() {
+  if (!('Notification' in window)) {
+    toast('Este navegador não suporta avisos. No iPhone, instale o Ella Office na tela inicial primeiro.', 'warn');
+    return;
+  }
+  if (Notification.permission === 'granted'
+    && readLocal('ella-office:notify', true) !== false) {
+    writeLocal('ella-office:notify', false);
+    updateNotifyButton();
+    toast('Avisos desligados neste aparelho.');
+    return;
+  }
+  const permission = Notification.permission === 'granted'
+    ? 'granted' : await Notification.requestPermission().catch(() => 'denied');
+  if (permission !== 'granted') {
+    toast('Avisos não liberados. Permita notificações do Ella Office no navegador para ser avisado.', 'warn');
+    updateNotifyButton();
+    return;
+  }
+  writeLocal('ella-office:notify', true);
+  updateNotifyButton();
+  toast('Avisos ligados: tarefa concluída ou esperando sua aprovação avisa neste aparelho.');
+}
+
+function notifyTaskChanges(prevTasks, nextTasks) {
+  if (isGuest() || !prevTasks.length) return;
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  if (readLocal('ella-office:notify', true) === false) return;
+  const prevById = new Map(prevTasks.map((t) => [String(t.id), t]));
+  for (const task of nextTasks) {
+    const prev = prevById.get(String(task.id));
+    if (!prev || prev.status === task.status) continue;
+    let title = null;
+    if (task.status === 'aguardando_aprovacao') title = '⏳ Esperando sua aprovação';
+    else if (task.status === 'concluida') title = '✅ Tarefa concluída';
+    if (!title) continue;
+    if (!document.hidden) {
+      toast(`${title}: ${task.title}`);
+      continue;
+    }
+    try {
+      const notification = new Notification(`${title} — Ella Office`, {
+        body: task.title, icon: '/icon.svg', tag: `ella-task-${task.id}`,
+      });
+      notification.addEventListener('click', () => { window.focus(); notification.close(); });
+    } catch { /* aviso é opcional */ }
+  }
 }
 
 /* ================= Painéis ================= */
@@ -3689,6 +3753,15 @@ function bindHud() {
   if (bigMic) bigMic.addEventListener('click', () => openVoiceCommandPanel(true));
   const voiceBtn = $('#btn-voice');
   if (voiceBtn) voiceBtn.addEventListener('click', toggleVoice);
+  const cameraBtn = $('#btn-camera');
+  if (cameraBtn) cameraBtn.addEventListener('click', () => toggleMedia('camera'));
+  const screenBtn = $('#btn-screen');
+  if (screenBtn) screenBtn.addEventListener('click', () => toggleMedia('screen'));
+  const notifyBtn = $('#btn-notify');
+  if (notifyBtn) {
+    updateNotifyButton();
+    notifyBtn.addEventListener('click', toggleNotifications);
+  }
   voicesMuted = readLocal(LS.voicesMuted, false) === true;
   updateVoicesButton();
   const voicesBtn = $('#btn-voices');
@@ -4143,6 +4216,7 @@ function openRoomsPanel() {
 const voice = {
   on: false, stream: null, peers: new Map(), pollTimer: null,
   proxTimer: null, audioCtx: null, localAnalyser: null,
+  cameraStream: null, screenStream: null,
 };
 const VOICE_NEAR = 190;
 const VOICE_FAR = 270;
@@ -4179,6 +4253,8 @@ async function toggleVoice() {
 }
 
 function stopVoice() {
+  stopMedia('camera', false);
+  stopMedia('screen', false);
   for (const [id, peer] of voice.peers) {
     voiceSignal(id, 'bye', null).catch(() => {});
     closeVoicePeer(id, peer);
@@ -4218,19 +4294,143 @@ function setupLocalSpeaking() {
 function closeVoicePeer(id, peer) {
   try { peer.pc.close(); } catch { /* já fechado */ }
   if (peer.audioEl) { peer.audioEl.srcObject = null; peer.audioEl.remove(); }
+  if (peer.videoTile) peer.videoTile.remove();
   voice.peers.delete(id);
+  refreshVideoDock();
+}
+
+/* Janelinha de vídeo (local ou de quem está perto) no canto do mapa. */
+function videoTile(id, label, stream, { local = false, screen = false } = {}) {
+  const dock = $('#video-dock');
+  if (!dock) return null;
+  let tile = dock.querySelector(`[data-video-tile="${CSS.escape(id)}"]`);
+  if (!tile) {
+    tile = document.createElement('div');
+    tile.className = 'video-tile';
+    tile.dataset.videoTile = id;
+    tile.innerHTML = '<video autoplay playsinline></video><span></span>';
+    dock.appendChild(tile);
+  }
+  tile.classList.toggle('local', local);
+  tile.classList.toggle('screen', screen);
+  const video = tile.querySelector('video');
+  video.muted = local;
+  if (video.srcObject !== stream) video.srcObject = stream;
+  video.play().catch(() => {});
+  tile.querySelector('span').textContent = label;
+  refreshVideoDock();
+  return tile;
+}
+
+function removeVideoTile(id) {
+  const tile = document.querySelector(`[data-video-tile="${CSS.escape(id)}"]`);
+  if (tile) tile.remove();
+  refreshVideoDock();
+}
+
+function refreshVideoDock() {
+  const dock = $('#video-dock');
+  if (dock) dock.hidden = !dock.children.length;
+}
+
+async function renegotiatePeer(id, peer) {
+  if (peer.pc.signalingState !== 'stable') return;
+  try {
+    const offer = await peer.pc.createOffer();
+    await peer.pc.setLocalDescription(offer);
+    await voiceSignal(id, 'offer', peer.pc.localDescription.toJSON());
+  } catch { /* proximidade tenta de novo */ }
+}
+
+/* Câmera e tela compartilhada por proximidade, na mesma conexão da voz.
+   Só liga com permissão explícita; nada é gravado. Sem TURN pago:
+   em rede muito fechada pode não conectar, igual à voz. */
+async function toggleMedia(kind) {
+  const key = kind === 'camera' ? 'cameraStream' : 'screenStream';
+  if (voice[key]) { stopMedia(kind, true); return; }
+  if (!voice.on) {
+    await toggleVoice();
+    if (!voice.on) return;
+  }
+  try {
+    voice[key] = kind === 'camera'
+      ? await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 400 } } })
+      : await navigator.mediaDevices.getDisplayMedia({ video: true });
+  } catch {
+    toast(kind === 'camera'
+      ? 'Câmera não liberada. Permita a câmera no navegador para aparecer no vídeo.'
+      : 'Compartilhamento de tela cancelado ou não suportado neste aparelho.', 'warn');
+    return;
+  }
+  const stream = voice[key];
+  for (const track of stream.getTracks()) {
+    track.addEventListener('ended', () => stopMedia(kind, true));
+    for (const [id, peer] of voice.peers) {
+      peer.pc.addTrack(track, stream);
+      renegotiatePeer(id, peer);
+    }
+  }
+  videoTile(`local-${kind}`, kind === 'camera' ? 'Você' : 'Sua tela', stream,
+    { local: kind === 'camera', screen: kind === 'screen' });
+  updateMediaButton(kind);
+  toast(kind === 'camera'
+    ? 'Câmera ligada. Quem estiver perto vê você; afaste para sair do vídeo.'
+    : 'Tela compartilhada com quem estiver perto. Toque em Tela de novo para parar.');
+}
+
+function stopMedia(kind, renegotiate) {
+  const key = kind === 'camera' ? 'cameraStream' : 'screenStream';
+  const stream = voice[key];
+  if (!stream) return;
+  voice[key] = null;
+  for (const track of stream.getTracks()) {
+    for (const [id, peer] of voice.peers) {
+      const sender = peer.pc.getSenders().find((s) => s.track === track);
+      if (sender) {
+        try { peer.pc.removeTrack(sender); } catch { /* já removida */ }
+        if (renegotiate) renegotiatePeer(id, peer);
+      }
+    }
+    track.stop();
+  }
+  removeVideoTile(`local-${kind}`);
+  updateMediaButton(kind);
+}
+
+function updateMediaButton(kind) {
+  const btn = $(kind === 'camera' ? '#btn-camera' : '#btn-screen');
+  if (!btn) return;
+  const on = Boolean(voice[kind === 'camera' ? 'cameraStream' : 'screenStream']);
+  btn.classList.toggle('media-on', on);
+  btn.setAttribute('aria-pressed', String(on));
+  btn.textContent = kind === 'camera'
+    ? (on ? '📷 Câmera ligada' : '📷 Câmera')
+    : (on ? '🖥️ Tela ligada' : '🖥️ Tela');
 }
 
 function createVoicePeer(id) {
   const pc = new RTCPeerConnection({
     iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
   });
-  const peer = { pc, audioEl: null, speaking: false, pendingIce: [] };
+  const peer = { pc, audioEl: null, videoTile: null, speaking: false, pendingIce: [] };
   for (const track of voice.stream.getTracks()) pc.addTrack(track, voice.stream);
+  for (const stream of [voice.cameraStream, voice.screenStream]) {
+    if (stream) for (const track of stream.getTracks()) pc.addTrack(track, stream);
+  }
   pc.onicecandidate = (e) => {
     if (e.candidate) voiceSignal(id, 'ice', e.candidate.toJSON()).catch(() => {});
   };
   pc.ontrack = (e) => {
+    if (e.track.kind === 'video') {
+      const person = state.people.find((p) => p.id === id);
+      peer.videoTile = videoTile(`peer-${id}`, person ? person.name : 'Perto de você', e.streams[0]);
+      e.track.addEventListener('ended', () => {
+        if (peer.videoTile) peer.videoTile.remove();
+        peer.videoTile = null;
+        refreshVideoDock();
+      });
+      return;
+    }
     const audioEl = document.createElement('audio');
     audioEl.autoplay = true;
     audioEl.srcObject = e.streams[0];

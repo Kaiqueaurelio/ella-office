@@ -6,7 +6,7 @@
 <title>Ella Office — Escritório de IA da Decode</title>
 <meta name="description" content="Ella Office — escritório virtual open source para equipes de agentes de IA. Instância da Decode Analytics: ande pelo mapa, fale com os agentes e delegue tarefas reais.">
 <link rel="icon" type="image/svg+xml" href="/icon.svg">
-<link rel="stylesheet" href="/css/styles.css?v=20261214l">
+<link rel="stylesheet" href="/css/styles.css?v=20261214m">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b1e3a">
 <link rel="apple-touch-icon" href="/icon.svg">
@@ -112,6 +112,8 @@
       <div id="panel-body" class="panel-body"></div>
     </aside>
 
+    <div id="video-dock" class="video-dock" aria-label="Vídeo de quem está perto" hidden></div>
+
     <button id="btn-mic-big" type="button" aria-label="Falar com os agentes por voz" title="Aperta e fala: “Diego, vem até minha sala”">🎤</button>
     <div id="emotes" class="emotes" aria-label="Emotes">
       <button type="button" data-emote="👋" title="Acenar">👋</button>
@@ -150,6 +152,9 @@
       <button id="btn-objects" class="btn" type="button">Objetos</button>
       <button id="btn-command" class="btn" type="button" title="Falar um comando: a Ella e os agentes respondem por voz e já vão fazer">🎤 Falar</button>
       <button id="btn-voice" class="btn" type="button" aria-pressed="false" title="Voz por proximidade: chegue perto de alguém e fale">🎙️ Voz</button>
+      <button id="btn-camera" class="btn" type="button" aria-pressed="false" title="Câmera por proximidade: quem estiver perto vê você">📷 Câmera</button>
+      <button id="btn-screen" class="btn" type="button" aria-pressed="false" title="Compartilhar sua tela com quem estiver perto">🖥️ Tela</button>
+      <button id="btn-notify" class="btn" type="button" aria-pressed="false" title="Avisar no aparelho quando tarefa concluir ou pedir sua aprovação">🔔 Avisos</button>
       <button id="btn-voices" class="btn" type="button" aria-pressed="true" title="Vozes dos agentes ligadas — toque para silenciar">🔊 Vozes</button>
     </nav>
     <div class="zoom-controls">
@@ -159,11 +164,11 @@
   </footer>
 </div>
 
-<script src="/js/ella-avatar.js?v=20261214l"></script>
-<script src="/js/characters.js?v=20261214l"></script>
+<script src="/js/ella-avatar.js?v=20261214m"></script>
+<script src="/js/characters.js?v=20261214m"></script>
 <script>document.getElementById("kaique-hud-avatar").src = (window.CHAR_AVATARS || {}).kaique || "";</script>
 <script>document.querySelectorAll("[data-ella-avatar]").forEach((img) => { img.src = window.ELLA_AVATAR_DATA_URI; });</script>
-<script type="module" src="/js/app.js?v=20261214l"></script>
+<script type="module" src="/js/app.js?v=20261214m"></script>
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
