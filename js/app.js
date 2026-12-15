@@ -324,6 +324,127 @@ function agentStatus(agentId) {
   return 'livre';
 }
 
+/* ===== Trabalho visível: agente fazendo a tarefa + ronda da Ella =====
+   Tudo derivado do status REAL das tarefas: nada de conclusão simulada.
+   Em andamento = na mesa digitando com balão da tarefa; aguardando =
+   balão de espera; concluída = comemoração breve e volta ao idle. */
+const celebrateUntil = new Map();
+const ellaRound = { queue: [], phase: 'idle', pauseUntil: 0, current: null };
+
+function currentTask(agentId) {
+  const mine = state.tasks.filter((t) => t.agentId === agentId && t.status !== 'concluida');
+  return mine.find((t) => t.status === 'em_andamento')
+    || mine.find((t) => t.status === 'aguardando_aprovacao')
+    || mine[0] || null;
+}
+
+function workStation(agent, task) {
+  const text = `${task?.title || ''} ${task?.description || ''}`.toLowerCase();
+  if (/reuni[aã]o|meeting/.test(text)) return meetingSeats()[1];
+  if (/quadro|whiteboard|mural/.test(text)) {
+    const b = furniture.find((f) => f.type === 'board' && f.x > 30);
+    if (b) return { x: (b.x + 2) * TILE, y: (b.y + 2) * TILE };
+  }
+  if (/cat[aá]logo|produto|recep[cç][aã]o|balc[aã]o/.test(text)) {
+    const c = furniture.find((f) => f.type === 'counter');
+    if (c) return { x: (c.x + 3) * TILE, y: (c.y + 3) * TILE };
+  }
+  return { x: agent.homeX, y: agent.homeY };
+}
+
+function sendAgentToWork(agent, task) {
+  if (!agent || agent.id === 'ella') return;
+  const spot = workStation(agent, task);
+  if (Math.hypot(agent.x - spot.x, agent.y - spot.y) > 24) {
+    agent.path = findPath(agent.x, agent.y, spot.x, spot.y);
+  }
+}
+
+function queueEllaRound(agentId, title) {
+  if (agentId === 'ella' || state.activeMeetingId) return;
+  if (ellaRound.queue.some((q) => q.agentId === agentId && q.title === title)) return;
+  ellaRound.queue.push({ agentId, title });
+}
+
+function syncWorkVisuals(prevTasks, initial = false) {
+  const prev = new Map((prevTasks || []).map((t) => [t.id, t]));
+  for (const task of state.tasks) {
+    const before = prev.get(task.id);
+    const agent = state.agents.find((a) => a.id === task.agentId);
+    if (initial) {
+      if (task.status === 'em_andamento' || task.status === 'aguardando_aprovacao') {
+        if (agent && agent.id !== 'ella') {
+          const spot = workStation(agent, task);
+          agent.x = spot.x; agent.y = spot.y;
+        }
+        if (task.status === 'em_andamento') queueEllaRound(task.agentId, task.title);
+      }
+      continue;
+    }
+    const isNew = !before;
+    const transferred = before && before.agentId !== task.agentId;
+    const started = before && before.status !== 'em_andamento' && task.status === 'em_andamento';
+    const finished = before && before.status !== 'concluida' && task.status === 'concluida';
+    if (finished && agent) celebrateUntil.set(agent.id, Date.now() + 3500);
+    if ((isNew || transferred || started) && task.status !== 'concluida') {
+      sendAgentToWork(agent, task);
+      queueEllaRound(task.agentId, task.title);
+      if (transferred) {
+        const old = state.agents.find((a) => a.id === before.agentId);
+        if (old && old.id !== 'ella') {
+          celebrateUntil.set(old.id, Date.now() + 1500);
+          old.path = findPath(old.x, old.y, old.homeX, old.homeY);
+        }
+      }
+    }
+  }
+}
+
+function updateEllaRound(dt) {
+  const ella = state.agents.find((a) => a.id === 'ella');
+  if (!ella || state.activeMeetingId) return;
+  if (ellaRound.phase === 'idle') {
+    const next = ellaRound.queue.shift();
+    if (!next) return;
+    const agent = state.agents.find((a) => a.id === next.agentId);
+    if (!agent) return;
+    ellaRound.current = { ...next, agentName: agent.name.split(' ')[0] };
+    ellaRound.phase = 'go';
+    ella.path = findPath(ella.x, ella.y, agent.x - 52, agent.y + 6);
+    if (!ella.path.length) ellaRound.phase = 'pause', ellaRound.pauseUntil = Date.now() + 2600;
+  } else if (ellaRound.phase === 'go') {
+    if (!ella.path.length) {
+      ellaRound.phase = 'pause';
+      ellaRound.pauseUntil = Date.now() + 3200;
+      ella.dir = 'right';
+    }
+  } else if (ellaRound.phase === 'pause') {
+    if (Date.now() >= ellaRound.pauseUntil) {
+      ellaRound.phase = 'return';
+      ella.path = findPath(ella.x, ella.y, ella.homeX, ella.homeY);
+    }
+  } else if (ellaRound.phase === 'return') {
+    if (!ella.path.length) {
+      ellaRound.phase = 'idle';
+      ellaRound.current = null;
+      ella.dir = 'down';
+    }
+  }
+}
+
+function agentBalloonText(agent) {
+  if (agent.id === 'ella' && ellaRound.current && ellaRound.phase !== 'return') {
+    return `Delegando para ${ellaRound.current.agentName}: ${ellaRound.current.title}`;
+  }
+  if ((celebrateUntil.get(agent.id) || 0) > Date.now()) return '🎉 Tarefa concluída!';
+  const task = currentTask(agent.id);
+  if (!task) return null;
+  if (task.status === 'em_andamento') return `Fazendo: ${task.title}`;
+  if (task.status === 'aguardando_aprovacao') return `Aguardando aprovação: ${task.title}`;
+  if (task.status === 'a_fazer') return `Fazendo: ${task.title}`; // delegado sem aprovação: já vai fazendo na hora
+  return null;
+}
+
 function agentTasks(agentId) {
   return state.tasks.filter((t) => t.agentId === agentId);
 }
@@ -692,16 +813,17 @@ function drawNamePlate(x, y, name, status, highlight) {
 }
 
 function drawBalloon(x, y, text) {
-  ctx.font = '600 11px "Segoe UI", Arial, sans-serif';
-  const w = Math.min(190, ctx.measureText(text).width + 20);
+  const bs = Math.min(1.9, Math.max(1, 0.95 / camera.zoom));
+  ctx.font = `600 ${11 * bs}px "Segoe UI", Arial, sans-serif`;
+  const w = Math.min(230 * bs, ctx.measureText(text).width + 20 * bs);
   ctx.fillStyle = 'rgba(255,255,255,.96)';
-  ctx.beginPath(); ctx.roundRect(x - w / 2, y - 24, w, 22, 9); ctx.fill();
+  ctx.beginPath(); ctx.roundRect(x - w / 2, y - 24 * bs, w, 22 * bs, 9 * bs); ctx.fill();
   ctx.beginPath();
   ctx.moveTo(x - 5, y - 3); ctx.lineTo(x + 5, y - 3); ctx.lineTo(x, y + 4);
   ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#17233b';
   ctx.textAlign = 'center';
-  ctx.fillText(text, x, y - 9, w - 12);
+  ctx.fillText(text, x, y - 9 * bs, w - 12 * bs);
 }
 
 function render() {
@@ -745,7 +867,29 @@ function render() {
           });
         }
         const near = state.nearAgent && state.nearAgent.id === agent.id;
-        if (near && agent.balloon) drawBalloon(agent.x, agent.y - (isElla ? ELLA_HEIGHT : CHAR_HEIGHT) + 8, agent.balloon);
+        const workBalloon = agentBalloonText(agent);
+        if (workBalloon) {
+          drawBalloon(agent.x, agent.y - (isElla ? ELLA_HEIGHT : CHAR_HEIGHT) - 18,
+            workBalloon.length > 46 ? `${workBalloon.slice(0, 45)}…` : workBalloon);
+        } else if (near && agent.balloon) {
+          drawBalloon(agent.x, agent.y - (isElla ? ELLA_HEIGHT : CHAR_HEIGHT) + 8, agent.balloon);
+        }
+        // Digitando na mesa: teclado + pontinhos animados quando a
+        // tarefa real está em andamento e o agente já chegou à estação.
+        const taskNow = currentTask(agent.id);
+        if (!agent.moving && taskNow && (taskNow.status === 'em_andamento' || taskNow.status === 'a_fazer')) {
+          const t = performance.now() / 180;
+          ctx.save();
+          ctx.fillStyle = '#24365c';
+          ctx.beginPath(); ctx.roundRect(agent.x - 17, agent.y + 8, 34, 9, 3); ctx.fill();
+          ctx.fillStyle = '#22d3ee';
+          for (let i = 0; i < 3; i++) {
+            const on = Math.floor(t + i) % 3 === 0;
+            ctx.globalAlpha = on ? 1 : 0.35;
+            ctx.beginPath(); ctx.arc(agent.x - 9 + i * 9, agent.y + 12.5, 2.4, 0, Math.PI * 2); ctx.fill();
+          }
+          ctx.restore();
+        }
       },
     });
   }
@@ -901,6 +1045,7 @@ function update(dt) {
     kaique.moving = false;
   }
 
+  updateEllaRound(dt);
   for (const agent of state.agents) {
     if (agent.path && agent.path.length) {
       const arrived = followPath(agent, dt, 145);
@@ -1021,10 +1166,10 @@ function bindInput() {
   canvas.addEventListener('pointermove', (e) => {
     // Arrastar o mapa com o mouse (computador): pressionou e moveu,
     // a câmera acompanha; clique curto continua sendo andar/falar.
-    if (!panDrag || e.pointerId !== panDrag.id || e.pointerType === 'touch') return;
+    if (!panDrag || e.pointerId !== panDrag.id) return;
     const dx = e.clientX - panDrag.x;
     const dy = e.clientY - panDrag.y;
-    if (!panDrag.moved && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) < 7) return;
+    if (!panDrag.moved && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) < (e.pointerType === 'touch' ? 14 : 7)) return;
     panDrag.moved = true;
     panDrag.x = e.clientX; panDrag.y = e.clientY;
     introFrame = false;
@@ -1261,6 +1406,7 @@ async function loadOfficeData() {
   setAgents(mergeAgents(serverAgents));
 
   state.tasks = tasksRes.ok && Array.isArray(tasksRes.data.tasks) ? tasksRes.data.tasks : [];
+  syncWorkVisuals([], true);
   state.configPending = !isGuest() && Boolean(
     (tasksRes.data && tasksRes.data.configPending)
     || (configRes.ok && !configRes.data.storageConfigured),
@@ -1283,9 +1429,11 @@ async function loadOfficeData() {
 }
 
 async function refreshTasks() {
+  const prevTasks = state.tasks;
   const res = await api('/api/tasks');
   if (res.ok) {
     state.tasks = res.data.tasks || [];
+    syncWorkVisuals(prevTasks);
     state.configPending = Boolean(res.data.configPending);
     updateEllaHud();
   }
@@ -1446,6 +1594,7 @@ function openAgentPanel(agentId, keepScroll = false) {
         <p style="margin:8px 0 0">${esc(agent.role)}</p>
       </div>
     </div>
+    ${currentTask(agentId) ? `<p class="notice info">▶ <strong>Fazendo agora:</strong> ${esc(currentTask(agentId).title)} <span class="muted">(${TASK_STATUS[currentTask(agentId).status] || currentTask(agentId).status})</span></p>` : ''}
     ${agent.balloon ? `<p class="balloon-quote">“${esc(agent.balloon)}”</p>` : ''}
     ${configPendingNotice()}
     <h3>Tarefas de ${esc(agent.name.split(' ')[0])} (${mine.filter((t) => t.status !== 'concluida').length} abertas)</h3>
@@ -1565,7 +1714,7 @@ function openParticipantsPanel() {
         return `<button class="participant" type="button" data-go-agent="${esc(a.id)}">
           ${(window.CHAR_AVATARS || {})[a.id] ? `<img class="participant-avatar" src="${window.CHAR_AVATARS[a.id]}" alt="" loading="lazy">` : ''}
           <span class="status-dot ${status}"></span>
-          <span class="who"><strong>${esc(a.name)}</strong><span>${esc(a.role)}</span></span>
+          <span class="who"><strong>${esc(a.name)}</strong><span>${currentTask(a.id) ? `▶ Fazendo agora: ${esc(currentTask(a.id).title)}` : esc(a.role)}</span></span>
           <span class="muted" style="font-size:12px">${STATUS_INFO[status].label}</span>
         </button>`;
       }).join('')
@@ -2675,7 +2824,7 @@ async function enterOffice() {
       && ['tasks', 'approvals', 'participants'].includes(currentPanel.kind)) {
       reopenCurrentPanel();
     }
-  }, 60_000);
+  }, 15_000);
 }
 
 function bindAuth() {
