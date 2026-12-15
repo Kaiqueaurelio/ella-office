@@ -39,6 +39,48 @@ assert.ok(kaiquePng().length > 100 && kaiqueWokaPng().length > 100, 'PNGs do Kai
 const entry = readFileSync(path.join(root, 'workadventure/index.html'), 'utf8');
 assert.ok(entry.includes('Entrar como Kaique') && entry.includes('kaique.png'), 'entrada pronta do Kaique');
 assert.ok(entry.includes('Adicionar à Tela de Início'), 'instrução pra ficar salvo no aparelho');
+// Visual organizado: tileset detalhado, móveis/placas/logos e caminho livre.
+const { TILE, TILE_COUNT } = await import('./workadventure-tiles.mjs');
+assert.ok(TILE_COUNT >= 120, 'tileset detalhado com móveis, placas e logos');
+for (const name of ['decodeLogo', 'podkaLogo', 'onAir', 'signBigBoss', 'signDiretoria',
+  'signAtendimento', 'deskMonitor', 'sofaLeft', 'bookshelf', 'plantBig', 'hangingLamp',
+  'meetingMid', 'podcastTable', 'reception', 'coffee', 'fountain']) {
+  assert.ok(TILE[name], `tile ${name}`);
+  assert.ok(map.layers.some((l) => l.data && l.data.includes(TILE[name])), `${name} usado no mapa`);
+}
+assert.ok(furniture.filter(Boolean).length >= 700, 'escritório mobiliado, sem sala vazia');
+for (const room of ['verde', 'recepcao', 'cafe', 'foco']) {
+  assert.ok(objects.some((o) => o.name === room), `ambiente ${room}`);
+}
+const colliding = new Set();
+for (const ts of map.tilesets) {
+  for (const t of ts.tiles || []) {
+    if ((t.properties || []).some((p) => p.name === 'collides' && p.value)) colliding.add(ts.firstgid + t.id);
+  }
+}
+const blocked = new Set();
+for (const layer of map.layers) {
+  if (!layer.data || layer.name === 'overhead') continue;
+  layer.data.forEach((gid, i) => { if (colliding.has(gid)) blocked.add(`${i % map.width},${Math.floor(i / map.width)}`); });
+}
+const seen = new Set(['7,8']);
+const queue = [[7, 8]];
+while (queue.length) {
+  const [x, y] = queue.shift();
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const nx = x + dx, ny = y + dy, key = `${nx},${ny}`;
+    if (nx < 0 || ny < 0 || nx >= map.width || ny >= map.height || blocked.has(key) || seen.has(key)) continue;
+    seen.add(key); queue.push([nx, ny]);
+  }
+}
+for (const a of agents) assert.ok(seen.has(`${a.x},${a.y}`), `caminho livre até ${a.id}`);
+for (const o of objects.filter((o) => !o.name.startsWith('agent-') && !o.name.startsWith('dept-'))) {
+  let reachable = 0;
+  for (let y = o.y / 32; y < (o.y + o.height) / 32; y++) {
+    for (let x = o.x / 32; x < (o.x + o.width) / 32; x++) if (seen.has(`${x},${y}`)) reachable++;
+  }
+  assert.ok(reachable > 20, `sala ${o.name} acessível andando`);
+}
 const script = readFileSync(path.join(root, 'workadventure/script.js'), 'utf8');
 assert.ok(script.includes('ella-office.vercel.app/api/ella'), 'script usa a ponte');
 assert.ok(!/ELLA_API_TOKEN|Bearer/.test(script), 'script sem token');

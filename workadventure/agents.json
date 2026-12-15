@@ -4,7 +4,7 @@
   "name": "Ella Ribeiro",
   "department": "Diretoria",
   "x": 20,
-  "y": 5,
+  "y": 6,
   "appearance": {
    "skin": "#f2c9a4",
    "hair": "#b3311f",
@@ -20,7 +20,7 @@
   "id": "bia",
   "name": "Bia",
   "department": "Atendimento e Vendas",
-  "x": 3,
+  "x": 4,
   "y": 17,
   "appearance": {
    "skin": "#c68863",
@@ -37,7 +37,7 @@
   "id": "rafa",
   "name": "Rafa",
   "department": "Atendimento e Vendas",
-  "x": 5,
+  "x": 8,
   "y": 17,
   "appearance": {
    "skin": "#f2c9a4",
@@ -54,7 +54,7 @@
   "id": "camila",
   "name": "Camila",
   "department": "Atendimento e Vendas",
-  "x": 7,
+  "x": 12,
   "y": 17,
   "appearance": {
    "skin": "#8a5a3b",
@@ -71,8 +71,8 @@
   "id": "diego",
   "name": "Diego",
   "department": "Atendimento e Vendas",
-  "x": 9,
-  "y": 17,
+  "x": 4,
+  "y": 19,
   "appearance": {
    "skin": "#c68863",
    "hair": "#1c1c1c",
@@ -88,8 +88,8 @@
   "id": "paula",
   "name": "Paula",
   "department": "Atendimento e Vendas",
-  "x": 11,
-  "y": 17,
+  "x": 8,
+  "y": 19,
   "appearance": {
    "skin": "#f7d7b5",
    "hair": "#7a2e1a",
@@ -105,8 +105,8 @@
   "id": "igor",
   "name": "Igor",
   "department": "Atendimento e Vendas",
-  "x": 13,
-  "y": 17,
+  "x": 12,
+  "y": 19,
   "appearance": {
    "skin": "#f2c9a4",
    "hair": "#2b2b2b",
@@ -122,7 +122,7 @@
   "id": "leo",
   "name": "Léo",
   "department": "Marketing e Conteúdo",
-  "x": 17,
+  "x": 19,
   "y": 17,
   "appearance": {
    "skin": "#c68863",
@@ -139,7 +139,7 @@
   "id": "nina",
   "name": "Nina",
   "department": "Marketing e Conteúdo",
-  "x": 19,
+  "x": 23,
   "y": 17,
   "appearance": {
    "skin": "#f7d7b5",
@@ -156,7 +156,7 @@
   "id": "gabi",
   "name": "Gabi",
   "department": "Marketing e Conteúdo",
-  "x": 21,
+  "x": 27,
   "y": 17,
   "appearance": {
    "skin": "#8a5a3b",
@@ -173,8 +173,8 @@
   "id": "enzo",
   "name": "Enzo",
   "department": "Marketing e Conteúdo",
-  "x": 23,
-  "y": 17,
+  "x": 19,
+  "y": 19,
   "appearance": {
    "skin": "#f2c9a4",
    "hair": "#5a3318",
@@ -190,8 +190,8 @@
   "id": "julia",
   "name": "Júlia",
   "department": "Marketing e Conteúdo",
-  "x": 25,
-  "y": 17,
+  "x": 23,
+  "y": 19,
   "appearance": {
    "skin": "#c68863",
    "hair": "#1c1c1c",
@@ -208,7 +208,7 @@
   "name": "Caio",
   "department": "Marketing e Conteúdo",
   "x": 27,
-  "y": 17,
+  "y": 19,
   "appearance": {
    "skin": "#f2c9a4",
    "hair": "#2b2b2b",
@@ -224,7 +224,7 @@
   "id": "teo",
   "name": "Téo",
   "department": "Produção e Personalizados",
-  "x": 31,
+  "x": 34,
   "y": 17,
   "appearance": {
    "skin": "#8a5a3b",
@@ -241,7 +241,7 @@
   "id": "maya",
   "name": "Maya",
   "department": "Produção e Personalizados",
-  "x": 33,
+  "x": 38,
   "y": 17,
   "appearance": {
    "skin": "#f2c9a4",
@@ -258,7 +258,7 @@
   "id": "ruan",
   "name": "Ruan",
   "department": "Produção e Personalizados",
-  "x": 35,
+  "x": 42,
   "y": 17,
   "appearance": {
    "skin": "#c68863",
@@ -275,8 +275,8 @@
   "id": "alice",
   "name": "Alice",
   "department": "Produção e Personalizados",
-  "x": 37,
-  "y": 17,
+  "x": 34,
+  "y": 19,
   "appearance": {
    "skin": "#f7d7b5",
    "hair": "#c9a227",
@@ -292,8 +292,8 @@
   "id": "bruno",
   "name": "Bruno",
   "department": "Produção e Personalizados",
-  "x": 39,
-  "y": 17,
+  "x": 38,
+  "y": 19,
   "appearance": {
    "skin": "#8a5a3b",
    "hair": "#2b2b2b",
@@ -309,8 +309,8 @@
   "id": "sofia",
   "name": "Sofia",
   "department": "Produção e Personalizados",
-  "x": 41,
-  "y": 17,
+  "x": 42,
+  "y": 19,
   "appearance": {
    "skin": "#f2c9a4",
    "hair": "#5a3318",
@@ -326,7 +326,7 @@
   "id": "ivo",
   "name": "Ivo",
   "department": "Tecnologia e Projetos",
-  "x": 45,
+  "x": 49,
   "y": 17,
   "appearance": {
    "skin": "#f2c9a4",
@@ -343,7 +343,7 @@
   "id": "sara",
   "name": "Sara",
   "department": "Tecnologia e Projetos",
-  "x": 47,
+  "x": 53,
   "y": 17,
   "appearance": {
    "skin": "#c68863",
@@ -360,7 +360,7 @@
   "id": "pedro",
   "name": "Pedro",
   "department": "Tecnologia e Projetos",
-  "x": 49,
+  "x": 57,
   "y": 17,
   "appearance": {
    "skin": "#f7d7b5",
@@ -377,8 +377,8 @@
   "id": "larissa",
   "name": "Larissa",
   "department": "Tecnologia e Projetos",
-  "x": 51,
-  "y": 17,
+  "x": 49,
+  "y": 19,
   "appearance": {
    "skin": "#8a5a3b",
    "hair": "#1c1c1c",
@@ -395,7 +395,7 @@
   "name": "Felipe",
   "department": "Tecnologia e Projetos",
   "x": 53,
-  "y": 17,
+  "y": 19,
   "appearance": {
    "skin": "#f2c9a4",
    "hair": "#5a3318",
@@ -411,8 +411,8 @@
   "id": "marina",
   "name": "Marina",
   "department": "Tecnologia e Projetos",
-  "x": 55,
-  "y": 17,
+  "x": 57,
+  "y": 19,
   "appearance": {
    "skin": "#f2c9a4",
    "hair": "#7a2e1a",
@@ -428,8 +428,8 @@
   "id": "otto",
   "name": "Otto",
   "department": "Financeiro e Organização",
-  "x": 10,
-  "y": 24,
+  "x": 4,
+  "y": 25,
   "appearance": {
    "skin": "#f2c9a4",
    "hair": "#9a9a9a",
@@ -445,8 +445,8 @@
   "id": "lina",
   "name": "Lina",
   "department": "Financeiro e Organização",
-  "x": 12,
-  "y": 24,
+  "x": 8,
+  "y": 25,
   "appearance": {
    "skin": "#c68863",
    "hair": "#1c1c1c",
@@ -462,8 +462,8 @@
   "id": "andre",
   "name": "André",
   "department": "Financeiro e Organização",
-  "x": 14,
-  "y": 24,
+  "x": 12,
+  "y": 25,
   "appearance": {
    "skin": "#8a5a3b",
    "hair": "#3a2418",
@@ -479,8 +479,8 @@
   "id": "beatriz",
   "name": "Beatriz",
   "department": "Financeiro e Organização",
-  "x": 16,
-  "y": 24,
+  "x": 4,
+  "y": 27,
   "appearance": {
    "skin": "#f7d7b5",
    "hair": "#5a3318",
@@ -496,8 +496,8 @@
   "id": "thiago",
   "name": "Thiago",
   "department": "Financeiro e Organização",
-  "x": 18,
-  "y": 24,
+  "x": 8,
+  "y": 27,
   "appearance": {
    "skin": "#c68863",
    "hair": "#1c1c1c",
@@ -513,8 +513,8 @@
   "id": "renata",
   "name": "Renata",
   "department": "Financeiro e Organização",
-  "x": 20,
-  "y": 24,
+  "x": 12,
+  "y": 27,
   "appearance": {
    "skin": "#f2c9a4",
    "hair": "#2b2b2b",

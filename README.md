@@ -426,9 +426,13 @@ License: MIT.
 
 ## Ella Office no WorkAdventure (sala de visita)
 
-Mapa Tiled em `workadventure/` (32 agentes representados, departamentos,
-sala de reunião), servido pelo próprio site com CORS e aberto no
-WorkAdventure SaaS gratuito:
+Mapa Tiled em `workadventure/`, gerado no build por
+`scripts/workadventure-tiles.mjs` + `scripts/workadventure-map.mjs`
+(tileset pixel-art detalhado, salas organizadas e mobiliadas: Big Boss,
+Diretoria, Estúdio Podka, reunião, pods dos 5 departamentos com placa,
+recepção, café, sala de foco, descanso, refeitório e área verde; 32
+agentes representados, cada um com personagem próprio), servido pelo
+próprio site com CORS e aberto no WorkAdventure SaaS gratuito:
 https://play.workadventu.re/_/global/ella-office.vercel.app/workadventure/decode-ella-office.tmj
 
 O script do mapa lê o status real pela ponte pública sanitizada
