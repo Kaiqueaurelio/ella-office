@@ -48,7 +48,7 @@ export default async function handler(req, res) {
         Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model: process.env.NVIDIA_MODEL || 'meta/llama-3.3-70b-instruct',
+        model: process.env.NVIDIA_MODEL || 'z-ai/glm-5.3-flash',
         messages: [
           { role: 'system', content: system },
           { role: 'user', content: command },
