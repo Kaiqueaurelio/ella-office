@@ -679,6 +679,7 @@ function workStation(agent, task) {
 
 function sendAgentToWork(agent, task) {
   if (!agent) return;
+  summonedUntil.delete(agent.id);
   // Ella em reunião/gravação fica onde está; fora disso, tarefa dela
   // também a leva pra mesa dela, igual aos demais agentes.
   if (agent.id === 'ella' && (state.activeMeetingId || recordingTask())) return;
@@ -716,7 +717,7 @@ function syncWorkVisuals(prevTasks, initial = false) {
     const finished = before && before.status !== 'concluida' && task.status === 'concluida';
     if (finished && agent) celebrateUntil.set(agent.id, Date.now() + 3500);
     if ((isNew || transferred || started) && task.status !== 'concluida') {
-      sendAgentToWork(agent, task);
+      if (!agent || (summonedUntil.get(agent.id)||0) < Date.now()) sendAgentToWork(agent, task);
       queueEllaRound(task.agentId, task.title);
       if (transferred) {
         const old = state.agents.find((a) => a.id === before.agentId);
@@ -794,7 +795,7 @@ function syncRestVisuals(dt) {
   if (restTimer > 0) return;
   restTimer = 20;
   const free = state.agents.filter((a) => a.id !== 'ella' && !currentTask(a.id)
-    && !resting.has(a.id) && !a.path.length);
+    && !resting.has(a.id) && !a.path.length && (summonedUntil.get(a.id)||0) < Date.now());
   const now = Date.now();
   for (const [id, rest] of resting) {
     if (now > rest.until) {
@@ -2999,14 +3000,38 @@ async function createDelegatedTask({ title, description, agent, front, original,
    Kaique (na Sala do Big Boss ou onde o Kaique estiver), fica lá e
    responde por áudio com a voz própria. Sem tarefa inventada. */
 const summonedUntil = new Map();
+function summonSpot(agent) {
+  const spots = [[2.2,0.4],[-2.2,0.4],[0,2.2],[2.2,2.2],[-2.2,2.2],[0,-1.6],[3.4,0.4],[-3.4,0.4]];
+  for (const [dx,dy] of spots) {
+    const x = kaique.x + dx*TILE, y = kaique.y + dy*TILE;
+    if (!canStandAt(x,y)) continue;
+    const path = findPath(agent.x, agent.y, x, y);
+    if (path.length || Math.hypot(agent.x-x,agent.y-y) < TILE) return path;
+  }
+  return findPath(agent.x, agent.y, kaique.x, kaique.y);
+}
 function summonAgent(agent, replyOverride) {
-  const spotX = kaique.x + 2.2 * TILE;
-  const spotY = kaique.y + 0.4 * TILE;
   resting.delete(agent.id);
-  agent.path = findPath(agent.x, agent.y, spotX, spotY);
+  agent.path = summonSpot(agent);
   agent.seatDir = 'left';
-  summonedUntil.set(agent.id, Date.now() + 60_000);
-  return { agentId: agent.id, reply: replyOverride || 'Já tô indo pra sua sala, Kaique!' };
+  summonedUntil.set(agent.id, Date.now() + 120_000);
+  introFrame = false; cameraManual = false;
+  return { agentId: agent.id, reply: replyOverride || 'Já tô indo até você, Kaique!' };
+}
+function freeAgent() {
+  const free = state.agents.filter((a) => !currentTask(a.id));
+  const pool = free.length ? free : state.agents;
+  return pool.slice().sort((a,b)=>Math.hypot(a.x-kaique.x,a.y-kaique.y)-Math.hypot(b.x-kaique.x,b.y-kaique.y))[0];
+}
+function callFreeAgent() {
+  if (isGuest()) return null;
+  const agent = freeAgent();
+  if (!agent) return null;
+  summonAgent(agent);
+  openDirectChatPanel(agent.id);
+  watchAgentArrival(agent.id);
+  toast(`${agent.name.split(' ')[0]} está livre e vem até você.`);
+  return agent;
 }
 function summonMiguel(replyOverride) {
   const spotX = kaique.x + 2.2 * TILE;
@@ -3016,7 +3041,8 @@ function summonMiguel(replyOverride) {
   miguel.balloonUntil = Date.now() + 6000;
   return { agentId: 'miguel', reply: replyOverride || 'Tô indo pra sua sala, Kaique!' };
 }
-const SUMMON_RE = /vem (ate|pra|para|aqui)|vem aqui|chega (aqui|mais perto)|aparece aqui|vem pra minha sala|vem para minha sala/;
+const SUMMON_RE = /\b(vem|venha|chega|aparece|anda)\b[^.]*\b(ate|pra|para|aqui|ca|minha sala|mim)\b|vem aqui|chega aqui/;
+const FREE_SUMMON_RE = /(quem|alguem|algum agente|agente livre|quem estiver|quem ta|quem esta)[^.]*\b(disponivel|livre|vem|venha)\b|chama(r)? (um )?agente livre|vem alguem|venha alguem/;
 
 /* ===== Chat direto 1:1 com um único agente =====
    Kaique chama pelo nome ou pelo botão "Chamar até mim": o agente
@@ -3051,7 +3077,8 @@ function watchAgentArrival(agentId) {
     const agent = state.agents.find((a) => a.id === agentId);
     const arrived = agent && !agent.path.length
       && Math.hypot(agent.x - kaique.x, agent.y - kaique.y) < 3.2 * TILE;
-    if (!arrived && Date.now() - started < 90_000) return;
+    if (!arrived && agent && !agent.path.length) agent.path = summonSpot(agent);
+    if (!arrived && Date.now() - started < 120_000) return;
     clearInterval(timer);
     arrivalWatchers.delete(agentId);
     if (!agent || !arrived) return;
@@ -3238,7 +3265,27 @@ async function runVoiceCommand(rawText) {
   if (!text) return 'Não ouvi o comando. Tenta de novo ou escreve aqui.';
   const lower = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
-  // Cérebro NVIDIA interpreta primeiro; fallback local se sem chave.
+  // Comandos de chamar são determinísticos e vêm antes do cérebro:
+  // "quem está disponível, venha até mim" e "<Nome>, venha até mim".
+  if (FREE_SUMMON_RE.test(lower) && SUMMON_RE.test(lower) || /agente livre/.test(lower)) {
+    const agent = callFreeAgent();
+    if (agent) return { agentId: agent.id, reply: `Aqui é ${agent.name.split(' ')[0]}, estou livre e já vou até você, Kaique.` };
+  }
+  if (SUMMON_RE.test(lower)) {
+    const normName = (v) => v.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const named = state.agents.find((a) => new RegExp(`\\b${normName(a.name.split(' ')[0])}\\b`).test(lower));
+    if (/\bmiguel\b/.test(lower)) return summonMiguel();
+    if (named) {
+      const summoned = summonAgent(named);
+      openDirectChatPanel(named.id);
+      watchAgentArrival(named.id);
+      return summoned;
+    }
+    if (/\b(ate mim|aqui|ca|minha sala)\b/.test(lower)) {
+      const agent = callFreeAgent();
+      if (agent) return { agentId: agent.id, reply: `Aqui é ${agent.name.split(' ')[0]}, já vou até você, Kaique.` };
+    }
+  }
   const brain = await askAgentBrain(text);
   if (brain && !brain.fallback) {
     const brainAgent = state.agents.find((a) => a.id === brain.agentId);
@@ -3355,6 +3402,7 @@ function openVoiceCommandPanel(autoListen = false) {
     ${Recognition
       ? '<button class="btn btn-primary btn-block" id="voice-listen" type="button">🎤 Falar agora</button><p class="muted" id="voice-status">O microfone só liga quando você apertar, com a permissão do navegador.</p>'
       : '<div class="notice warn"><strong>Este navegador não suporta reconhecimento de fala.</strong> Sem problema: escreva o comando aqui embaixo que funciona do mesmo jeito, e a resposta continua por voz se o navegador tiver síntese.</div>'}
+    <button class="btn btn-block" id="voice-call-free" type="button">🙋 Chamar agente livre</button>
     <form id="voice-command-form">
       <label for="voice-command-text">Comando</label>
       <input id="voice-command-text" type="text" maxlength="300" placeholder="Ella, gravar podcast">
@@ -3379,6 +3427,7 @@ function openVoiceCommandPanel(autoListen = false) {
       e.target.textContent = voicesMuted ? '🔊 Ligar vozes' : '🔇 Silenciar vozes';
     });
   };
+  $('#voice-call-free').addEventListener('click', () => { const a = callFreeAgent(); if (a) speakAs(a.id, `Aqui é ${a.name.split(' ')[0]}, estou livre e já vou até você, Kaique.`); });
   $('#voice-command-form').addEventListener('submit', (e) => {
     e.preventDefault();
     run($('#voice-command-text').value);
