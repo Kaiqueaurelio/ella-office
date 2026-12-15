@@ -440,6 +440,134 @@ function currentTask(agentId) {
     || mine[0] || null;
 }
 
+
+/* ===== Transparência ao vivo: só passos reais registrados =====
+   A fila grava history/currentStep na tarefa ao começar, avançar e
+   concluir. Sem registro, a interface diz isso — nunca inventa etapa. */
+function taskHistory(task) {
+  return Array.isArray(task && task.history) ? task.history.filter((h) => h && (h.note || h.url)) : [];
+}
+function taskCurrentStep(task) {
+  if (!task) return '';
+  if (task.currentStep) return task.currentStep;
+  const last = [...taskHistory(task)].reverse()
+    .find((h) => ['inicio', 'etapa', 'bloqueio', 'aprovacao', 'concluida'].includes(h.kind) && h.note);
+  return last ? last.note : '';
+}
+function formatLiveTime(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleString('pt-BR', {
+    day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
+  });
+}
+function liveStepLabel(kind) {
+  return {
+    criada: 'Criada', inicio: 'Começou', etapa: 'Etapa', status: 'Status',
+    resultado: 'Resultado', passada: 'Passagem', bloqueio: 'Bloqueio',
+    aprovacao: 'Aprovação', concluida: 'Concluída', arquivada: 'Arquivada',
+    desarquivada: 'Desarquivada',
+  }[kind] || 'Registro';
+}
+function taskTimelineHtml(task, limit = 8) {
+  const entries = [...taskHistory(task)].reverse().slice(0, limit);
+  if (!entries.length) return '<p class="muted">Sem atividade registrada agora nesta tarefa.</p>';
+  return `<ol class="live-timeline">${entries.map((entry) => `
+    <li>
+      <span class="live-time">${esc(formatLiveTime(entry.at))}</span>
+      <span><strong>${esc(liveStepLabel(entry.kind))}:</strong> ${esc(entry.note || 'Registro atualizado.')}
+      ${entry.url ? ` <a href="${esc(entry.url)}" target="_blank" rel="noopener">ver prova</a>` : ''}</span>
+    </li>`).join('')}</ol>`;
+}
+function taskLiveHtml(task, { timelineLimit = 6 } = {}) {
+  if (!task) return '<p class="muted">Sem atividade registrada agora.</p>';
+  const step = taskCurrentStep(task);
+  return `
+    <div class="live-now">
+      <p><strong>Tarefa atual:</strong> ${esc(task.title)}</p>
+      <p><strong>Etapa atual:</strong> ${step ? esc(step) : 'sem etapa registrada ainda — a fila ainda não gravou o passo atual.'}</p>
+      ${task.stepUpdatedAt ? `<p class="muted">Último registro: ${esc(formatLiveTime(task.stepUpdatedAt))}</p>` : ''}
+      ${task.result ? `<p><strong>Resultado:</strong> ${esc(task.result)}</p>` : ''}
+      ${task.resultUrl ? `<p><a href="${esc(task.resultUrl)}" target="_blank" rel="noopener">Abrir resultado/prova</a></p>` : ''}
+      ${task.audioUrl ? `<audio class="live-audio" controls preload="metadata" src="${esc(task.audioUrl)}"></audio>` : ''}
+      <h4>Últimas ações reais</h4>
+      ${taskTimelineHtml(task, timelineLimit)}
+    </div>`;
+}
+function agentLiveSpeech(agent) {
+  const task = currentTask(agent.id);
+  const first = agent.name.split(' ')[0];
+  if (!task) {
+    const last = agentTasks(agent.id)
+      .flatMap((t) => taskHistory(t).map((h) => ({ ...h, taskTitle: t.title })))
+      .sort((a, b) => String(b.at).localeCompare(String(a.at)))[0];
+    return last
+      ? `Oi, Kaique. Aqui é ${first}. Agora estou sem tarefa aberta. Meu último registro real foi: ${last.note}`
+      : `Oi, Kaique. Aqui é ${first}. Estou sem atividade registrada agora. Pode me delegar uma tarefa.`;
+  }
+  const step = taskCurrentStep(task);
+  const status = TASK_STATUS[task.status] || task.status;
+  return step
+    ? `Oi, Kaique. Aqui é ${first}. Minha tarefa atual é ${task.title}. Status: ${status}. Etapa registrada agora: ${step}`
+    : `Oi, Kaique. Aqui é ${first}. Minha tarefa atual é ${task.title}. Status: ${status}. Ainda não há etapa registrada pela fila, então não vou inventar o passo atual.`;
+}
+async function hearAgentLive(agentId) {
+  const agent = state.agents.find((a) => a.id === agentId)
+    || (agentId === 'miguel' ? miguel : null);
+  if (!agent) return;
+  const line = agentId === 'miguel'
+    ? `Oi, Kaique. Aqui é Miguel Costa. ${miguelBalloonText()}`
+    : agentLiveSpeech(agent);
+  const voice = await speakAs(agentId, line, { force: true });
+  toast(voice.spoke
+    ? `${agent.name.split(' ')[0]} falou o status real (${voiceSourceLabel(voice.source)}).`
+    : 'Sem síntese de voz neste navegador.', voice.spoke ? '' : 'warn');
+}
+function openLivePanel(agentId = '') {
+  currentPanel = { kind: 'live', agentId };
+  if (isGuest()) {
+    openPanel('🔴 Ao vivo', '<p class="muted">Você está visitando o escritório. O painel ao vivo das tarefas é só do Kaique.</p>');
+    return;
+  }
+  const working = state.agents
+    .map((agent) => ({ agent, task: currentTask(agent.id) }))
+    .filter((item) => item.task)
+    .sort((a, b) => String(b.task.stepUpdatedAt || b.task.updatedAt)
+      .localeCompare(String(a.task.stepUpdatedAt || a.task.updatedAt)));
+  const recent = state.tasks.flatMap((task) => taskHistory(task).map((entry) => ({ ...entry, task })))
+    .sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 40);
+  const focused = agentId ? working.filter((item) => item.agent.id === agentId) : working;
+  openPanel(agentId ? `🔴 Ao vivo · ${esc((state.agents.find((a) => a.id === agentId) || {}).name || '')}` : '🔴 Ao vivo — o que a equipe está fazendo', `
+    <p class="muted">Aqui aparece só o que a fila registrou de verdade: tarefa, etapa atual, horário e prova. Sem registro, aparece “sem atividade registrada agora”.</p>
+    <h3>Quem está com tarefa agora (${focused.length})</h3>
+    ${focused.length ? focused.map(({ agent, task }) => `
+      <article class="task-card live-card">
+        <strong>${esc(agent.name)} · ${esc(agent.department)}</strong>
+        ${taskLiveHtml(task, { timelineLimit: 5 })}
+        <div class="actions">
+          <button class="btn btn-primary btn-small" data-live-hear="${esc(agent.id)}" type="button">🔊 Ouvir ${esc(agent.name.split(' ')[0])} falando agora</button>
+          <button class="btn btn-small" data-live-agent="${esc(agent.id)}" type="button">Abrir agente</button>
+        </div>
+      </article>`).join('')
+      : '<p class="muted">Sem atividade registrada agora.</p>'}
+    <h3>Últimas ações reais da equipe</h3>
+    ${recent.length ? `<ol class="live-timeline">${recent.map((entry) => `
+      <li>
+        <span class="live-time">${esc(formatLiveTime(entry.at))}</span>
+        <span><strong>${esc(entry.task.agentName || entry.task.agentId)}:</strong> ${esc(entry.note || liveStepLabel(entry.kind))}
+        <span class="muted">(${esc(entry.task.title)})</span>
+        ${entry.url ? ` <a href="${esc(entry.url)}" target="_blank" rel="noopener">ver prova</a>` : ''}</span>
+      </li>`).join('')}</ol>`
+      : '<p class="muted">Sem atividade registrada agora.</p>'}
+  `);
+  $('#panel-body').querySelectorAll('[data-live-hear]').forEach((btn) => {
+    btn.addEventListener('click', () => hearAgentLive(btn.dataset.liveHear));
+  });
+  $('#panel-body').querySelectorAll('[data-live-agent]').forEach((btn) => {
+    btn.addEventListener('click', () => openAgentPanel(btn.dataset.liveAgent));
+  });
+}
+
 /* ===== Estúdio Podka: episódios são tarefas reais da Ella =====
    Status do episódio deriva da tarefa: a_fazer = a gravar,
    em_andamento = gravando (NO AR aceso, Ella no estúdio com o Miguel),
@@ -512,7 +640,7 @@ function syncPodkaVisuals() {
 }
 function miguelBalloonText() {
   const rec = recordingTask();
-  if (rec) return `🎙️ Gravando com a Ella: ${rec.title.replace(/^Podka:\s*/i, '')}`;
+  if (rec) return taskCurrentStep(rec) ? `🎙️ ${taskCurrentStep(rec)}` : `🎙️ Gravando com a Ella: ${rec.title.replace(/^Podka:\s*/i, '')}`;
   const next = podkaTasks().find((t) => t.status === 'a_fazer');
   if (next) return `Pronto pra gravar: ${next.title.replace(/^Podka:\s*/i, '')}`;
   return 'Bora gravar o próximo Podka?';
@@ -668,7 +796,10 @@ function syncRestVisuals(dt) {
 function agentBalloonText(agent) {
   const live = liveBalloons.get(agent.id);
   if (live && live.until > Date.now()) return live.text;
-  if (agent.id === 'ella' && recordingTask()) return '🎙️ Gravando o Podka com o Miguel';
+  if (agent.id === 'ella' && recordingTask()) {
+    const step = taskCurrentStep(recordingTask());
+    return step ? `🎙️ ${step}` : '🎙️ Gravando o Podka com o Miguel';
+  }
   if (agent.id === 'ella' && ellaRound.current && ellaRound.phase !== 'return') {
     return `Delegando para ${ellaRound.current.agentName}: ${ellaRound.current.title}`;
   }
@@ -677,9 +808,10 @@ function agentBalloonText(agent) {
   if (resting.has(agent.id) && !currentTask(agent.id)) return resting.get(agent.id).spot.label;
   const task = currentTask(agent.id);
   if (!task) return null;
-  if (task.status === 'em_andamento') return `Fazendo: ${task.title}`;
-  if (task.status === 'aguardando_aprovacao') return `Aguardando aprovação: ${task.title}`;
-  if (task.status === 'a_fazer') return `Fazendo: ${task.title}`; // delegado sem aprovação: já vai fazendo na hora
+  const step = taskCurrentStep(task);
+  if (task.status === 'em_andamento') return step ? `▶ ${step}` : `Fazendo: ${task.title} (sem etapa registrada)`;
+  if (task.status === 'aguardando_aprovacao') return step ? `⏳ ${step}` : `Aguardando aprovação: ${task.title}`;
+  if (task.status === 'a_fazer') return step ? `▶ ${step}` : `Na fila: ${task.title}`;
   return null;
 }
 
@@ -2043,6 +2175,11 @@ function taskCardHtml(task, { showAgent = true } = {}) {
       </div>
       ${task.description ? `<p class="muted">${esc(task.description)}</p>` : ''}
       ${task.result ? `<p><strong>Resultado:</strong> ${esc(task.result)}</p>` : ''}
+      ${task.resultUrl ? `<p><a href="${esc(task.resultUrl)}" target="_blank" rel="noopener">Abrir resultado/prova</a></p>` : ''}
+      <details class="live-details">
+        <summary>🔴 Ver ao vivo: etapa e últimas ações reais</summary>
+        ${taskLiveHtml(task, { timelineLimit: 8 })}
+      </details>
       <div class="actions">${actions.join('')}</div>
       ${task.status !== 'concluida' && !isGuest() ? `<div class="actions">
         <select data-transfer-select="${task.id}" aria-label="Passar para outro agente">
@@ -2087,6 +2224,7 @@ function reopenCurrentPanel() {
   else if (currentPanel.kind === 'participants') openParticipantsPanel();
   else if (currentPanel.kind === 'meetings') openMeetingsPanel();
   else if (currentPanel.kind === 'podka') openPodkaPanel();
+  else if (currentPanel.kind === 'live') openLivePanel(currentPanel.agentId || '');
 }
 
 function bindTaskButtons(container) {
@@ -2157,7 +2295,12 @@ function openAgentPanel(agentId, keepScroll = false) {
         <p style="margin:8px 0 0">${esc(agent.role)}</p>
       </div>
     </div>
-    ${currentTask(agentId) ? `<p class="notice info">▶ <strong>Fazendo agora:</strong> ${esc(currentTask(agentId).title)} <span class="muted">(${TASK_STATUS[currentTask(agentId).status] || currentTask(agentId).status})</span></p>` : ''}
+    <h3>🔴 Ao vivo agora</h3>
+    ${taskLiveHtml(currentTask(agentId), { timelineLimit: 8 })}
+    <div class="row-actions">
+      <button class="btn btn-primary btn-small" id="hear-live-status" type="button">🔊 Ouvir ${esc(agent.name.split(' ')[0])} falando o que está fazendo</button>
+      <button class="btn btn-small" id="open-live-all" type="button">Ver equipe ao vivo</button>
+    </div>
     <form id="talk-agent-form">
       <label for="talk-agent-text">Falar com ${esc(agent.name.split(' ')[0])} (responde em áudio com a voz ${agentVoiceProfile(agentId).gender})</label>
       <input id="talk-agent-text" type="text" maxlength="300" placeholder="Ex.: vem até minha sala / prepara tal coisa">
@@ -2204,14 +2347,11 @@ function openAgentPanel(agentId, keepScroll = false) {
 
   bindTaskButtons($('#panel-body'));
 
-  $('#hear-agent-voice').addEventListener('click', async () => {
-    const task = currentTask(agentId);
-    const line = task
-      ? `Oi, Kaique. Aqui é ${agent.name.split(' ')[0]}. Estou fazendo agora: ${task.title}.`
-      : `Oi, Kaique. Aqui é ${agent.name.split(' ')[0]}. Estou livre agora, pode me delegar.`;
-    const voice = await speakAs(agentId, line, { force: true });
-    toast(voice.spoke ? `${agent.name.split(' ')[0]} falou (${voiceSourceLabel(voice.source)}).` : 'Sem síntese de voz neste navegador.', voice.spoke ? '' : 'warn');
-  });
+  $('#hear-agent-voice').addEventListener('click', () => hearAgentLive(agentId));
+  const hearLive = $('#hear-live-status');
+  if (hearLive) hearLive.addEventListener('click', () => hearAgentLive(agentId));
+  const openLiveAll = $('#open-live-all');
+  if (openLiveAll) openLiveAll.addEventListener('click', () => openLivePanel());
   $('#talk-agent-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const text = $('#talk-agent-text').value.trim();
@@ -2337,6 +2477,8 @@ function openPodkaPanel() {
     </div>
     <div class="row-actions" style="margin-top:0">
       <button class="btn btn-small" id="podka-goto" type="button">📍 Ir até o Estúdio Podka</button>
+      <button class="btn btn-small" id="podka-hear-ella" type="button">🔊 Ouvir a Ella agora</button>
+      <button class="btn btn-small" id="podka-hear-miguel" type="button">🔊 Ouvir o Miguel agora</button>
     </div>
     ${configPendingNotice()}
     ${isGuest() ? '<p class="muted">Você está visitando o escritório. Gravar episódio é só do Kaique; acompanhe pelo Chat.</p>' : `
@@ -2357,7 +2499,14 @@ function openPodkaPanel() {
           <span>${new Date(t.createdAt).toLocaleDateString('pt-BR')}</span>
         </div>
         ${t.result ? `<p><strong>Resultado:</strong> ${esc(t.result)}</p>` : ''}
-        ${t.resultUrl ? `<p><a href="${esc(t.resultUrl)}" target="_blank" rel="noopener">Ouvir episódio</a></p>` : ''}
+        ${(t.audioUrl || /\.(mp3|m4a|wav|ogg)(\?|$)/i.test(t.resultUrl || ''))
+          ? `<audio class="live-audio" controls preload="metadata" src="${esc(t.audioUrl || t.resultUrl)}"></audio>`
+          : ''}
+        ${t.resultUrl ? `<p><a href="${esc(t.resultUrl)}" target="_blank" rel="noopener">Abrir episódio/prova</a></p>` : ''}
+        <details class="live-details">
+          <summary>🔴 Ver gravação ao vivo: etapa e últimas ações reais</summary>
+          ${taskLiveHtml(t, { timelineLimit: 8 })}
+        </details>
         ${!isGuest() && t.status === 'a_fazer' ? `<div class="actions"><button class="btn btn-primary btn-small" data-podka-start="${t.id}" type="button">Começar gravação agora</button></div>` : ''}
         ${!isGuest() && t.status === 'em_andamento' ? `<div class="actions"><button class="btn btn-small" data-podka-end="${t.id}" type="button">Encerrar gravação</button></div>` : ''}
       </article>`).join('')
@@ -2368,6 +2517,10 @@ function openPodkaPanel() {
     teleportToRoom('estudio-podka');
     toast('🎙 Você chegou ao Estúdio Podka, com Ella e Miguel.');
   });
+  const hearElla = $('#podka-hear-ella');
+  if (hearElla) hearElla.addEventListener('click', () => hearAgentLive('ella'));
+  const hearMiguel = $('#podka-hear-miguel');
+  if (hearMiguel) hearMiguel.addEventListener('click', () => hearAgentLive('miguel'));
   const form = $('#podka-form');
   if (form) form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -3518,6 +3671,7 @@ function endMeeting(meetingId) {
 
 function bindHud() {
   $('#panel-close').addEventListener('click', closePanel);
+  const liveBtn = $('#btn-live'); if (liveBtn) liveBtn.addEventListener('click', () => openLivePanel());
   $('#btn-tasks').addEventListener('click', openTasksPanel);
   $('#btn-approvals').addEventListener('click', openApprovalsPanel);
   $('#btn-meetings').addEventListener('click', openMeetingsPanel);
@@ -4238,7 +4392,7 @@ async function enterOffice() {
   if (introFrame) frameInitial();
   else camera.zoom = window.innerWidth < 720 ? 0.78 : 1.05;
   if (isGuest()) {
-    for (const id of ['btn-tasks', 'btn-approvals', 'btn-meetings', 'btn-new-agent', 'btn-invites']) {
+    for (const id of ['btn-live', 'btn-tasks', 'btn-approvals', 'btn-meetings', 'btn-new-agent', 'btn-invites']) {
       document.getElementById(id).hidden = true;
     }
     document.querySelector('.kaique-status strong').textContent = state.guestName || 'Convidado';
@@ -4272,11 +4426,16 @@ async function enterOffice() {
   // Atualiza tarefas de tempos em tempos (status real das Issues).
   setInterval(async () => {
     await refreshTasks();
-    if (!$('#panel').hidden && currentPanel
-      && ['tasks', 'approvals', 'participants', 'podka'].includes(currentPanel.kind)) {
+    const playingAudio = [...document.querySelectorAll('#panel-body audio')]
+      .some((audio) => !audio.paused && !audio.ended);
+    const editingPanel = document.activeElement
+      && $('#panel-body').contains(document.activeElement)
+      && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName);
+    if (!$('#panel').hidden && currentPanel && !playingAudio && !editingPanel
+      && ['tasks', 'approvals', 'participants', 'podka', 'live', 'agent'].includes(currentPanel.kind)) {
       reopenCurrentPanel();
     }
-  }, 15_000);
+  }, 5_000);
 }
 
 function bindAuth() {

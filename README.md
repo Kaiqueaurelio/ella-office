@@ -207,6 +207,20 @@ scrypt dela. Não existe senha padrão nem senha no código.
   navegador e sincroniza com o servidor.
 - **Aprovações**: lista o que está `aguardando_aprovacao`, com contador real
   na barra inferior.
+- **Ao vivo (transparência do trabalho real)**: botão **🔴 Ao vivo** mostra
+  quem está com tarefa agora, a etapa atual em linguagem simples, as últimas
+  ações reais registradas com horário e o resultado/prova ao concluir.
+  Clicar num agente mostra a mesma linha do tempo no painel dele, e o balão
+  no mapa reflete a etapa registrada. Botão de ouvir faz o agente falar, com
+  a voz própria, exatamente o status registrado; no Estúdio Podka, episódio
+  com `audioUrl` (ou `resultUrl` de áudio) ganha player no painel. Sem
+  registro da fila, a tela diz “sem atividade registrada agora” — nada é
+  inventado. A fila automática registra os passos pela API protegida:
+  `PATCH /api/ella` com `{id, status:"em_andamento"}` ao começar,
+  `{id, step:"...", stepUrl:"..."}` a cada etapa real (use
+  `stepKind:"bloqueio"` quando travar) e
+  `{id, status:"concluida", result:"...", resultUrl:"...", audioUrl:"..."}`
+  ao concluir com prova.
 
 ## Limites honestos
 

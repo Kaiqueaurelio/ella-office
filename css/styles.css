@@ -439,3 +439,18 @@ label { display: block; font-weight: 600; font-size: 13px; margin: 14px 0 6px; }
 .meeting-chat { max-height: 38vh; }
 .meeting-chat .chat-msg { line-height: 1.45; }
 #btn-podka-test { background: #fff1e6; border-color: #f2c49b; color: #7a3a12; font-weight: 700; }
+
+/* Transparência ao vivo: etapa real, timeline e player */
+.live-now { background: #f7fbff; border: 1px solid #d7e9f8; border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
+.live-now p { margin: 5px 0; }
+.live-now h4 { margin: 12px 0 6px; font-size: 13px; }
+.live-timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.live-timeline li { display: grid; grid-template-columns: 82px 1fr; gap: 8px; align-items: start; }
+.live-time { color: var(--muted); font-size: 12px; white-space: nowrap; padding-top: 2px; }
+.live-details { margin-top: 10px; border-top: 1px dashed var(--border); padding-top: 8px; }
+.live-details summary { cursor: pointer; font-weight: 700; color: #1d4e79; }
+.live-audio { width: 100%; margin: 10px 0; }
+.live-card { border-left: 4px solid #dc2626; }
+@media (max-width: 560px) {
+  .live-timeline li { grid-template-columns: 68px 1fr; }
+}

@@ -6,7 +6,7 @@
 <title>Ella Office — Escritório de IA da Decode</title>
 <meta name="description" content="Ella Office — escritório virtual open source para equipes de agentes de IA. Instância da Decode Analytics: ande pelo mapa, fale com os agentes e delegue tarefas reais.">
 <link rel="icon" type="image/svg+xml" href="/icon.svg">
-<link rel="stylesheet" href="/css/styles.css?v=20261214k">
+<link rel="stylesheet" href="/css/styles.css?v=20261214l">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b1e3a">
 <link rel="apple-touch-icon" href="/icon.svg">
@@ -138,6 +138,7 @@
       </div>
     </div>
     <nav class="bottom-actions">
+      <button id="btn-live" class="btn" type="button" title="Ver e ouvir o que cada agente está fazendo de verdade agora">🔴 Ao vivo</button>
       <button id="btn-tasks" class="btn" type="button">Tarefas</button>
       <button id="btn-approvals" class="btn" type="button">Aprovações <span id="approvals-count" class="badge" hidden>0</span></button>
       <button id="btn-meetings" class="btn" type="button">🔴 Reunião ao vivo</button>
@@ -158,11 +159,11 @@
   </footer>
 </div>
 
-<script src="/js/ella-avatar.js?v=20261214k"></script>
-<script src="/js/characters.js?v=20261214k"></script>
+<script src="/js/ella-avatar.js?v=20261214l"></script>
+<script src="/js/characters.js?v=20261214l"></script>
 <script>document.getElementById("kaique-hud-avatar").src = (window.CHAR_AVATARS || {}).kaique || "";</script>
 <script>document.querySelectorAll("[data-ella-avatar]").forEach((img) => { img.src = window.ELLA_AVATAR_DATA_URI; });</script>
-<script type="module" src="/js/app.js?v=20261214k"></script>
+<script type="module" src="/js/app.js?v=20261214l"></script>
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));

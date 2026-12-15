@@ -28,7 +28,21 @@ export function tasksConfigured() {
   return storageConfigured();
 }
 
+const HISTORY_KINDS = ['criada', 'inicio', 'etapa', 'status', 'resultado', 'passada', 'bloqueio', 'aprovacao', 'concluida', 'arquivada', 'desarquivada'];
+
+function normalizeHistory(rawHistory) {
+  if (!Array.isArray(rawHistory)) return [];
+  return rawHistory.slice(-100).map((entry) => ({
+    at: cleanString(entry && entry.at, 40) || new Date().toISOString(),
+    kind: HISTORY_KINDS.includes(entry && entry.kind) ? entry.kind : 'etapa',
+    note: cleanString(entry && entry.note, 1000),
+    url: cleanString(entry && entry.url, 1000),
+  })).filter((entry) => entry.note || entry.url || entry.kind !== 'etapa');
+}
+
 function normalizeTask(raw) {
+  const history = normalizeHistory(raw.history);
+  const lastStep = [...history].reverse().find((entry) => ['inicio', 'etapa', 'bloqueio', 'aprovacao', 'concluida'].includes(entry.kind) && entry.note);
   return {
     id: Number(raw.id),
     title: cleanString(raw.title, 200),
@@ -40,8 +54,11 @@ function normalizeTask(raw) {
     status: STATUSES.includes(raw.status) ? raw.status : 'a_fazer',
     result: cleanString(raw.result, 4000),
     resultUrl: cleanString(raw.resultUrl, 1000),
+    audioUrl: cleanString(raw.audioUrl, 1000),
+    currentStep: cleanString(raw.currentStep, 1000) || (lastStep ? lastStep.note : ''),
+    stepUpdatedAt: cleanString(raw.stepUpdatedAt, 40) || (lastStep ? lastStep.at : ''),
     archived: Boolean(raw.archived),
-    history: Array.isArray(raw.history) ? raw.history.slice(-50) : [],
+    history,
     createdAt: raw.createdAt || new Date().toISOString(),
     updatedAt: raw.updatedAt || raw.createdAt || new Date().toISOString(),
     url: raw.url || '',
@@ -100,6 +117,11 @@ function issueToTask(issue) {
     priority: meta.priority,
     status: meta.status,
     result: meta.result,
+    resultUrl: meta.resultUrl,
+    audioUrl: meta.audioUrl,
+    currentStep: meta.currentStep,
+    stepUpdatedAt: meta.stepUpdatedAt,
+    history: meta.history,
     createdAt: issue.created_at,
     updatedAt: issue.updated_at,
     url: issue.html_url,
@@ -165,7 +187,7 @@ export async function createTask(input) {
   const task = normalizeTask({
     id: state.nextId, title, description, agentId, agentName, department,
     priority, status: 'a_fazer', result: '', createdAt: now, updatedAt: now,
-    history: [{ at: now, kind: 'criada', note: '' }],
+    history: [{ at: now, kind: 'criada', note: `Tarefa criada e delegada para ${agentName || agentId}.` }],
   });
   state.nextId += 1;
   state.tasks.push(task);
@@ -221,7 +243,30 @@ export async function updateTask(id, patch) {
     if (patch.priority !== undefined && PRIORITIES.includes(patch.priority)) {
       meta.priority = patch.priority;
     }
-    meta.updatedAt = new Date().toISOString();
+    const now = new Date().toISOString();
+    meta.history = normalizeHistory(meta.history);
+    const stepNote = cleanString(patch.step ?? patch.progressNote ?? patch.actionNote, 1000);
+    if (stepNote) {
+      meta.currentStep = stepNote;
+      meta.stepUpdatedAt = now;
+      meta.history.push({ at: now, kind: cleanString(patch.stepKind, 30) === 'bloqueio' ? 'bloqueio' : 'etapa', note: stepNote, url: cleanString(patch.stepUrl, 1000) });
+      changes.push(`etapa: ${stepNote}`);
+    }
+    if (patch.resultUrl !== undefined) meta.resultUrl = cleanString(patch.resultUrl, 1000);
+    if (patch.audioUrl !== undefined) meta.audioUrl = cleanString(patch.audioUrl, 1000);
+    if (patch.status === 'em_andamento' && !stepNote) {
+      meta.currentStep = `Começou a tarefa: ${issue.title.replace(/^\[Tarefa\]\s*/, '')}`;
+      meta.stepUpdatedAt = now;
+      meta.history.push({ at: now, kind: 'inicio', note: meta.currentStep, url: '' });
+    }
+    if (patch.status === 'concluida') {
+      const proof = cleanString(patch.result ?? meta.result, 1000);
+      meta.currentStep = proof ? `Concluiu: ${proof}` : 'Concluiu a tarefa.';
+      meta.stepUpdatedAt = now;
+      meta.history.push({ at: now, kind: 'concluida', note: meta.currentStep, url: cleanString(patch.resultUrl ?? meta.resultUrl, 1000) });
+    }
+    meta.history = meta.history.slice(-100);
+    meta.updatedAt = now;
     const updated = await updateIssue(id, {
       body: buildBody(descriptionFromBody(issue.body), meta),
       state: meta.status === 'concluida' || patch.archived ? 'closed' : 'open',
@@ -245,20 +290,47 @@ export async function updateTask(id, patch) {
   const task = { ...state.tasks[idx] };
   const now = new Date().toISOString();
   const history = [...(task.history || [])];
+  const previousStatus = task.status;
   if (patch.status !== undefined && patch.status !== task.status) {
-    history.push({ at: now, kind: 'status', note: `${STATUS_LABEL[task.status]} → ${STATUS_LABEL[patch.status]}` });
+    history.push({ at: now, kind: 'status', note: `${STATUS_LABEL[task.status]} → ${STATUS_LABEL[patch.status]}`, url: '' });
     task.status = patch.status;
   }
   if (patch.result !== undefined) {
     task.result = cleanString(patch.result, 4000);
-    history.push({ at: now, kind: 'resultado', note: '' });
+    if (task.result) history.push({ at: now, kind: 'resultado', note: task.result.slice(0, 1000), url: cleanString(patch.resultUrl ?? task.resultUrl, 1000) });
   }
   if (patch.resultUrl !== undefined) task.resultUrl = cleanString(patch.resultUrl, 1000);
+  if (patch.audioUrl !== undefined) task.audioUrl = cleanString(patch.audioUrl, 1000);
+  const stepNote = cleanString(patch.step ?? patch.progressNote ?? patch.actionNote, 1000);
+  if (stepNote) {
+    task.currentStep = stepNote;
+    task.stepUpdatedAt = now;
+    history.push({
+      at: now,
+      kind: cleanString(patch.stepKind, 30) === 'bloqueio' ? 'bloqueio' : 'etapa',
+      note: stepNote,
+      url: cleanString(patch.stepUrl, 1000),
+    });
+  } else if (patch.status === 'em_andamento' && previousStatus !== 'em_andamento') {
+    task.currentStep = `Começou a tarefa: ${task.title}`;
+    task.stepUpdatedAt = now;
+    history.push({ at: now, kind: 'inicio', note: task.currentStep, url: '' });
+  } else if (patch.status === 'aguardando_aprovacao' && previousStatus !== 'aguardando_aprovacao') {
+    task.currentStep = cleanString(patch.result ?? task.result, 1000) || `Aguardando aprovação do Kaique: ${task.title}`;
+    task.stepUpdatedAt = now;
+    history.push({ at: now, kind: 'aprovacao', note: task.currentStep, url: cleanString(patch.resultUrl ?? task.resultUrl, 1000) });
+  }
+  if (patch.status === 'concluida' && previousStatus !== 'concluida') {
+    const proof = cleanString(patch.result ?? task.result, 1000);
+    task.currentStep = proof ? `Concluiu: ${proof}` : 'Concluiu a tarefa.';
+    task.stepUpdatedAt = now;
+    history.push({ at: now, kind: 'concluida', note: task.currentStep, url: cleanString(patch.resultUrl ?? task.resultUrl, 1000) });
+  }
   if (patch.agentId !== undefined) {
     task.agentId = cleanString(patch.agentId, 60);
     task.agentName = cleanString(patch.agentName, 80) || task.agentName;
     task.department = cleanString(patch.department, 80) || task.department;
-    history.push({ at: now, kind: 'passada', note: task.agentName || task.agentId });
+    history.push({ at: now, kind: 'passada', note: `Tarefa passada para ${task.agentName || task.agentId}.`, url: '' });
   }
   if (patch.priority !== undefined && PRIORITIES.includes(patch.priority)) {
     task.priority = patch.priority;
@@ -267,9 +339,9 @@ export async function updateTask(id, patch) {
   if (patch.description !== undefined) task.description = cleanString(patch.description, 4000);
   if (patch.archived !== undefined) {
     task.archived = Boolean(patch.archived);
-    history.push({ at: now, kind: task.archived ? 'arquivada' : 'desarquivada', note: '' });
+    history.push({ at: now, kind: task.archived ? 'arquivada' : 'desarquivada', note: task.archived ? 'Tarefa arquivada.' : 'Tarefa desarquivada.', url: '' });
   }
-  task.history = history.slice(-50);
+  task.history = history.slice(-100);
   task.updatedAt = now;
   state.tasks[idx] = normalizeTask(task);
   const saved = await saveTaskFile(state, `Atualiza tarefa ${id} pelo Ella Office`);

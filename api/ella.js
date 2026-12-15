@@ -3,7 +3,9 @@
 // ambiente na Vercel; o token nunca aparece em resposta nenhuma).
 //   GET    /api/ella?status=a_fazer   lista tarefas (filtro opcional)
 //   POST   /api/ella                  cria tarefa
-//   PATCH  /api/ella  {id,status,result,resultUrl,agentId,...}
+//   PATCH  /api/ella  {id,status,result,resultUrl,audioUrl,step,stepKind,stepUrl,agentId,...}
+//          step registra a etapa REAL atual no histórico “Ao vivo”;
+//          concluir exige result/resultUrl como prova quando houver.
 //   DELETE /api/ella?id=123           exclui (arquiva no modo GitHub)
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { sendJson, readBody } from './_auth.js';
