@@ -115,7 +115,7 @@ function sessionCookie(payload) {
   return `decode_session=${body}.${signature}`;
 }
 
-const { default: handler } = await import('../api/livekit.js');
+const { default: handler } = await import('../api/_livekit-handler.js');
 
 async function callHandler({ method = 'POST', cookie = null, body = {} } = {}) {
   const req = {

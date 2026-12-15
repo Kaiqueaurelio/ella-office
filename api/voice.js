@@ -5,6 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import { requireSession, sendJson, readBody, cleanString } from './_auth.js';
 import { updateJson } from './_store.js';
+import livekitHandler from './_livekit-handler.js';
 
 const FILE = 'data/voice-signals.json';
 const FALLBACK = { queues: {} };
@@ -30,6 +31,10 @@ function prune(state, now = Date.now()) {
 }
 
 export default async function handler(req, res) {
+  // /api/livekit chega aqui por rewrite (vercel.json).
+  if (new URL(req.url || '', 'http://localhost').searchParams.get('livekit') === '1') {
+    return livekitHandler(req, res);
+  }
   try {
     const session = await requireSession(req, res);
     if (!session) return;
