@@ -16,6 +16,24 @@ for (const room of ['big-boss', 'diretoria', 'podka', 'reuniao', 'mesas', 'desca
   assert.ok(objects.some((o) => o.name === room), `sala ${room}`);
 }
 assert.equal(map.tilesets[0].image, 'tileset.png');
+// Personagens customizados: um sprite próprio por agente, todos distintos.
+const { CHARACTERS, spritePixels } = await import('./workadventure-characters.mjs');
+assert.equal(CHARACTERS.length, 32, '32 personagens customizados');
+assert.deepEqual(CHARACTERS.map((c) => c.id), agents.map((a) => a.id), 'ordem dos sprites = ordem dos agentes');
+const hashes = new Set(CHARACTERS.map((c) => Buffer.from(spritePixels(c)).toString('base64')));
+assert.equal(hashes.size, 32, '32 sprites visualmente distintos, nenhum repetido');
+const charTileset = map.tilesets.find((t) => t.name === 'ella-office-characters');
+assert.ok(charTileset && charTileset.image === 'characters.png' && charTileset.tilecount === 32, 'tileset de personagens no mapa');
+const charLayer = map.layers.find((l) => l.name === 'characters');
+assert.ok(charLayer, 'camada characters no mapa');
+const furniture = map.layers.find((l) => l.name === 'furniture').data;
+agents.forEach((a, idx) => {
+  const i = a.y * map.width + a.x;
+  assert.equal(charLayer.data[i], charTileset.firstgid + idx, `sprite próprio de ${a.id} na mesa`);
+  assert.equal(furniture[i], 0, `sem bonequinho genérico atrás de ${a.id}`);
+  assert.ok(a.look && a.appearance && a.appearance.shirt, `aparência registrada de ${a.id}`);
+});
+assert.equal(charLayer.data.filter(Boolean).length, 32, 'exatamente 32 personagens no mapa');
 const script = readFileSync(path.join(root, 'workadventure/script.js'), 'utf8');
 assert.ok(script.includes('ella-office.vercel.app/api/ella'), 'script usa a ponte');
 assert.ok(!/ELLA_API_TOKEN|Bearer/.test(script), 'script sem token');

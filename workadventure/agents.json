@@ -4,223 +4,543 @@
   "name": "Ella Ribeiro",
   "department": "Diretoria",
   "x": 20,
-  "y": 5
+  "y": 5,
+  "appearance": {
+   "skin": "#f2c9a4",
+   "hair": "#b3311f",
+   "shirt": "#2e9e5b",
+   "pants": "#2f5fb2",
+   "shoes": "#ffffff",
+   "hairStyle": "longo",
+   "accessory": "coracao"
+  },
+  "look": "cabelo vermelho longo ondulado, regata verde, jeans azul e colar de coração"
  },
  {
   "id": "bia",
   "name": "Bia",
   "department": "Atendimento e Vendas",
   "x": 3,
-  "y": 17
+  "y": 17,
+  "appearance": {
+   "skin": "#c68863",
+   "hair": "#3a2418",
+   "shirt": "#e05a8a",
+   "pants": "#f2e6d8",
+   "shoes": "#b3311f",
+   "hairStyle": "longo",
+   "accessory": "headset"
+  },
+  "look": "cabelo castanho longo, blusa rosa e headset de atendimento"
  },
  {
   "id": "rafa",
   "name": "Rafa",
   "department": "Atendimento e Vendas",
   "x": 5,
-  "y": 17
+  "y": 17,
+  "appearance": {
+   "skin": "#f2c9a4",
+   "hair": "#1c1c1c",
+   "shirt": "#2f6fb2",
+   "pants": "#22304a",
+   "shoes": "#1c1c1c",
+   "hairStyle": "curto",
+   "accessory": "barba"
+  },
+  "look": "cabelo curto preto, barba, camisa azul"
  },
  {
   "id": "camila",
   "name": "Camila",
   "department": "Atendimento e Vendas",
   "x": 7,
-  "y": 17
+  "y": 17,
+  "appearance": {
+   "skin": "#8a5a3b",
+   "hair": "#5a3318",
+   "shirt": "#7a4fb5",
+   "pants": "#1c1c1c",
+   "shoes": "#e05a8a",
+   "hairStyle": "rabo",
+   "accessory": "brinco"
+  },
+  "look": "rabo de cavalo castanho, blusa roxa e brinco dourado"
  },
  {
   "id": "diego",
   "name": "Diego",
   "department": "Atendimento e Vendas",
   "x": 9,
-  "y": 17
+  "y": 17,
+  "appearance": {
+   "skin": "#c68863",
+   "hair": "#1c1c1c",
+   "shirt": "#2a9d8f",
+   "pants": "#44546a",
+   "shoes": "#ffffff",
+   "hairStyle": "franja",
+   "accessory": "oculos"
+  },
+  "look": "franja preta, óculos e camisa verde-água"
  },
  {
   "id": "paula",
   "name": "Paula",
   "department": "Atendimento e Vendas",
   "x": 11,
-  "y": 17
+  "y": 17,
+  "appearance": {
+   "skin": "#f7d7b5",
+   "hair": "#7a2e1a",
+   "shirt": "#e08a2e",
+   "pants": "#7a2e1a",
+   "shoes": "#22304a",
+   "hairStyle": "coque",
+   "accessory": "lenco"
+  },
+  "look": "coque ruivo, blusa laranja e lenço no pescoço"
  },
  {
   "id": "igor",
   "name": "Igor",
   "department": "Atendimento e Vendas",
   "x": 13,
-  "y": 17
+  "y": 17,
+  "appearance": {
+   "skin": "#f2c9a4",
+   "hair": "#2b2b2b",
+   "shirt": "#44546a",
+   "pants": "#1c1c1c",
+   "shoes": "#d64545",
+   "hairStyle": "raspado",
+   "accessory": "barba"
+  },
+  "look": "cabelo raspado, barba cheia e camisa grafite"
  },
  {
   "id": "leo",
   "name": "Léo",
   "department": "Marketing e Conteúdo",
   "x": 17,
-  "y": 17
+  "y": 17,
+  "appearance": {
+   "skin": "#c68863",
+   "hair": "#1c1c1c",
+   "shirt": "#d64545",
+   "pants": "#22304a",
+   "shoes": "#ffffff",
+   "hairStyle": "moicano",
+   "accessory": "brinco"
+  },
+  "look": "moicano preto, brinco e camiseta vermelha"
  },
  {
   "id": "nina",
   "name": "Nina",
   "department": "Marketing e Conteúdo",
   "x": 19,
-  "y": 17
+  "y": 17,
+  "appearance": {
+   "skin": "#f7d7b5",
+   "hair": "#b3311f",
+   "shirt": "#2f6fb2",
+   "pants": "#f2e6d8",
+   "shoes": "#7a4fb5",
+   "hairStyle": "longo",
+   "accessory": "oculos"
+  },
+  "look": "cabelo vermelho longo, óculos e blusa azul"
  },
  {
   "id": "gabi",
   "name": "Gabi",
   "department": "Marketing e Conteúdo",
   "x": 21,
-  "y": 17
+  "y": 17,
+  "appearance": {
+   "skin": "#8a5a3b",
+   "hair": "#3a2418",
+   "shirt": "#e05a8a",
+   "pants": "#2a9d8f",
+   "shoes": "#ffffff",
+   "hairStyle": "cacheado",
+   "accessory": "tiara"
+  },
+  "look": "cabelo cacheado com tiara, blusa rosa"
  },
  {
   "id": "enzo",
   "name": "Enzo",
   "department": "Marketing e Conteúdo",
   "x": 23,
-  "y": 17
+  "y": 17,
+  "appearance": {
+   "skin": "#f2c9a4",
+   "hair": "#5a3318",
+   "shirt": "#22304a",
+   "pants": "#44546a",
+   "shoes": "#e08a2e",
+   "hairStyle": "curto",
+   "accessory": "headset"
+  },
+  "look": "cabelo castanho curto, headset e camisa azul-marinho"
  },
  {
   "id": "julia",
   "name": "Júlia",
   "department": "Marketing e Conteúdo",
   "x": 25,
-  "y": 17
+  "y": 17,
+  "appearance": {
+   "skin": "#c68863",
+   "hair": "#1c1c1c",
+   "shirt": "#2e9e5b",
+   "pants": "#1c1c1c",
+   "shoes": "#e05a8a",
+   "hairStyle": "longo",
+   "accessory": "brinco"
+  },
+  "look": "cabelo preto longo, blusa verde e brinco"
  },
  {
   "id": "caio",
   "name": "Caio",
   "department": "Marketing e Conteúdo",
   "x": 27,
-  "y": 17
+  "y": 17,
+  "appearance": {
+   "skin": "#f2c9a4",
+   "hair": "#2b2b2b",
+   "shirt": "#7a4fb5",
+   "pants": "#22304a",
+   "shoes": "#2a9d8f",
+   "hairStyle": "franja",
+   "accessory": "barba"
+  },
+  "look": "franja, barba curta e camisa roxa"
  },
  {
   "id": "teo",
   "name": "Téo",
   "department": "Produção e Personalizados",
   "x": 31,
-  "y": 17
+  "y": 17,
+  "appearance": {
+   "skin": "#8a5a3b",
+   "hair": "#1c1c1c",
+   "shirt": "#e08a2e",
+   "pants": "#44546a",
+   "shoes": "#1c1c1c",
+   "hairStyle": "curto",
+   "accessory": "bone"
+  },
+  "look": "boné de produção e camisa laranja"
  },
  {
   "id": "maya",
   "name": "Maya",
   "department": "Produção e Personalizados",
   "x": 33,
-  "y": 17
+  "y": 17,
+  "appearance": {
+   "skin": "#f2c9a4",
+   "hair": "#3a2418",
+   "shirt": "#2a9d8f",
+   "pants": "#e05a8a",
+   "shoes": "#ffffff",
+   "hairStyle": "rabo",
+   "accessory": "lenco"
+  },
+  "look": "rabo de cavalo, blusa verde-água e lenço"
  },
  {
   "id": "ruan",
   "name": "Ruan",
   "department": "Produção e Personalizados",
   "x": 35,
-  "y": 17
+  "y": 17,
+  "appearance": {
+   "skin": "#c68863",
+   "hair": "#1c1c1c",
+   "shirt": "#44546a",
+   "pants": "#7a2e1a",
+   "shoes": "#22304a",
+   "hairStyle": "raspado",
+   "accessory": "oculos"
+  },
+  "look": "cabelo raspado, óculos e camisa grafite"
  },
  {
   "id": "alice",
   "name": "Alice",
   "department": "Produção e Personalizados",
   "x": 37,
-  "y": 17
+  "y": 17,
+  "appearance": {
+   "skin": "#f7d7b5",
+   "hair": "#c9a227",
+   "shirt": "#d64545",
+   "pants": "#f2e6d8",
+   "shoes": "#b3311f",
+   "hairStyle": "longo",
+   "accessory": "tiara"
+  },
+  "look": "cabelo loiro longo com tiara e blusa vermelha"
  },
  {
   "id": "bruno",
   "name": "Bruno",
   "department": "Produção e Personalizados",
   "x": 39,
-  "y": 17
+  "y": 17,
+  "appearance": {
+   "skin": "#8a5a3b",
+   "hair": "#2b2b2b",
+   "shirt": "#2f6fb2",
+   "pants": "#1c1c1c",
+   "shoes": "#ffffff",
+   "hairStyle": "curto",
+   "accessory": "barba"
+  },
+  "look": "cabelo curto, barba e camisa azul"
  },
  {
   "id": "sofia",
   "name": "Sofia",
   "department": "Produção e Personalizados",
   "x": 41,
-  "y": 17
+  "y": 17,
+  "appearance": {
+   "skin": "#f2c9a4",
+   "hair": "#5a3318",
+   "shirt": "#7a4fb5",
+   "pants": "#2e9e5b",
+   "shoes": "#22304a",
+   "hairStyle": "cacheado",
+   "accessory": "oculos"
+  },
+  "look": "cabelo cacheado castanho, óculos e blusa roxa"
  },
  {
   "id": "ivo",
   "name": "Ivo",
   "department": "Tecnologia e Projetos",
   "x": 45,
-  "y": 17
+  "y": 17,
+  "appearance": {
+   "skin": "#f2c9a4",
+   "hair": "#1c1c1c",
+   "shirt": "#22304a",
+   "pants": "#1c1c1c",
+   "shoes": "#2f6fb2",
+   "hairStyle": "franja",
+   "accessory": "headset"
+  },
+  "look": "franja preta, headset de tecnologia e camisa escura"
  },
  {
   "id": "sara",
   "name": "Sara",
   "department": "Tecnologia e Projetos",
   "x": 47,
-  "y": 17
+  "y": 17,
+  "appearance": {
+   "skin": "#c68863",
+   "hair": "#3a2418",
+   "shirt": "#2e9e5b",
+   "pants": "#22304a",
+   "shoes": "#ffffff",
+   "hairStyle": "coque",
+   "accessory": "oculos"
+  },
+  "look": "coque castanho, óculos e blusa verde"
  },
  {
   "id": "pedro",
   "name": "Pedro",
   "department": "Tecnologia e Projetos",
   "x": 49,
-  "y": 17
+  "y": 17,
+  "appearance": {
+   "skin": "#f7d7b5",
+   "hair": "#2b2b2b",
+   "shirt": "#e05a8a",
+   "pants": "#44546a",
+   "shoes": "#1c1c1c",
+   "hairStyle": "curto",
+   "accessory": "barba"
+  },
+  "look": "cabelo curto, barba e camisa rosa"
  },
  {
   "id": "larissa",
   "name": "Larissa",
   "department": "Tecnologia e Projetos",
   "x": 51,
-  "y": 17
+  "y": 17,
+  "appearance": {
+   "skin": "#8a5a3b",
+   "hair": "#1c1c1c",
+   "shirt": "#2a9d8f",
+   "pants": "#f2e6d8",
+   "shoes": "#7a4fb5",
+   "hairStyle": "cacheado",
+   "accessory": "brinco"
+  },
+  "look": "cabelo cacheado preto, blusa verde-água e brinco"
  },
  {
   "id": "felipe",
   "name": "Felipe",
   "department": "Tecnologia e Projetos",
   "x": 53,
-  "y": 17
+  "y": 17,
+  "appearance": {
+   "skin": "#f2c9a4",
+   "hair": "#5a3318",
+   "shirt": "#44546a",
+   "pants": "#22304a",
+   "shoes": "#e08a2e",
+   "hairStyle": "moicano",
+   "accessory": "oculos"
+  },
+  "look": "moicano castanho, óculos e camisa grafite"
  },
  {
   "id": "marina",
   "name": "Marina",
   "department": "Tecnologia e Projetos",
   "x": 55,
-  "y": 17
+  "y": 17,
+  "appearance": {
+   "skin": "#f2c9a4",
+   "hair": "#7a2e1a",
+   "shirt": "#e08a2e",
+   "pants": "#2f6fb2",
+   "shoes": "#ffffff",
+   "hairStyle": "longo",
+   "accessory": "lenco"
+  },
+  "look": "cabelo ruivo longo, blusa laranja e lenço"
  },
  {
   "id": "otto",
   "name": "Otto",
   "department": "Financeiro e Organização",
   "x": 10,
-  "y": 24
+  "y": 24,
+  "appearance": {
+   "skin": "#f2c9a4",
+   "hair": "#9a9a9a",
+   "shirt": "#2f6fb2",
+   "pants": "#22304a",
+   "shoes": "#1c1c1c",
+   "hairStyle": "curto",
+   "accessory": "gravata"
+  },
+  "look": "cabelo grisalho, camisa azul e gravata"
  },
  {
   "id": "lina",
   "name": "Lina",
   "department": "Financeiro e Organização",
   "x": 12,
-  "y": 24
+  "y": 24,
+  "appearance": {
+   "skin": "#c68863",
+   "hair": "#1c1c1c",
+   "shirt": "#d64545",
+   "pants": "#1c1c1c",
+   "shoes": "#f2e6d8",
+   "hairStyle": "rabo",
+   "accessory": "oculos"
+  },
+  "look": "rabo de cavalo preto, óculos e blusa vermelha"
  },
  {
   "id": "andre",
   "name": "André",
   "department": "Financeiro e Organização",
   "x": 14,
-  "y": 24
+  "y": 24,
+  "appearance": {
+   "skin": "#8a5a3b",
+   "hair": "#3a2418",
+   "shirt": "#2e9e5b",
+   "pants": "#44546a",
+   "shoes": "#22304a",
+   "hairStyle": "curto",
+   "accessory": "gravata"
+  },
+  "look": "cabelo castanho curto, camisa verde e gravata"
  },
  {
   "id": "beatriz",
   "name": "Beatriz",
   "department": "Financeiro e Organização",
   "x": 16,
-  "y": 24
+  "y": 24,
+  "appearance": {
+   "skin": "#f7d7b5",
+   "hair": "#5a3318",
+   "shirt": "#7a4fb5",
+   "pants": "#f2e6d8",
+   "shoes": "#e05a8a",
+   "hairStyle": "longo",
+   "accessory": "tiara"
+  },
+  "look": "cabelo castanho longo com tiara e blusa roxa"
  },
  {
   "id": "thiago",
   "name": "Thiago",
   "department": "Financeiro e Organização",
   "x": 18,
-  "y": 24
+  "y": 24,
+  "appearance": {
+   "skin": "#c68863",
+   "hair": "#1c1c1c",
+   "shirt": "#22304a",
+   "pants": "#1c1c1c",
+   "shoes": "#d64545",
+   "hairStyle": "franja",
+   "accessory": "barba"
+  },
+  "look": "franja preta, barba e camisa azul-marinho"
  },
  {
   "id": "renata",
   "name": "Renata",
   "department": "Financeiro e Organização",
   "x": 20,
-  "y": 24
+  "y": 24,
+  "appearance": {
+   "skin": "#f2c9a4",
+   "hair": "#2b2b2b",
+   "shirt": "#e05a8a",
+   "pants": "#22304a",
+   "shoes": "#ffffff",
+   "hairStyle": "cacheado",
+   "accessory": "lenco"
+  },
+  "look": "cabelo cacheado, blusa rosa e lenço"
  },
  {
   "id": "miguel",
   "name": "Miguel Costa",
   "department": "Estúdio Podka",
   "x": 34,
-  "y": 7
+  "y": 7,
+  "appearance": {
+   "skin": "#c68863",
+   "hair": "#241a12",
+   "shirt": "#1a1a1a",
+   "pants": "#22304a",
+   "shoes": "#1c1c1c",
+   "hairStyle": "cacheado",
+   "accessory": "oculos-barba"
+  },
+  "look": "cabelo cacheado, óculos retangulares pretos, barba aparada e polo preta"
  }
 ]

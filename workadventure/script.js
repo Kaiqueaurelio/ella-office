@@ -30,6 +30,40 @@ const AGENTS = [
   ['beatriz', 'Beatriz', 'Financeiro e Organização'], ['thiago', 'Thiago', 'Financeiro e Organização'],
   ['renata', 'Renata', 'Financeiro e Organização'], ['miguel', 'Miguel Costa', 'Estúdio Podka'],
 ];
+const LOOKS = {
+  ella: 'cabelo vermelho longo ondulado, regata verde, jeans azul e colar de coração',
+  bia: 'cabelo castanho longo, blusa rosa e headset de atendimento',
+  rafa: 'cabelo curto preto, barba, camisa azul',
+  camila: 'rabo de cavalo castanho, blusa roxa e brinco dourado',
+  diego: 'franja preta, óculos e camisa verde-água',
+  paula: 'coque ruivo, blusa laranja e lenço no pescoço',
+  igor: 'cabelo raspado, barba cheia e camisa grafite',
+  leo: 'moicano preto, brinco e camiseta vermelha',
+  nina: 'cabelo vermelho longo, óculos e blusa azul',
+  gabi: 'cabelo cacheado com tiara, blusa rosa',
+  enzo: 'cabelo castanho curto, headset e camisa azul-marinho',
+  julia: 'cabelo preto longo, blusa verde e brinco',
+  caio: 'franja, barba curta e camisa roxa',
+  teo: 'boné de produção e camisa laranja',
+  maya: 'rabo de cavalo, blusa verde-água e lenço',
+  ruan: 'cabelo raspado, óculos e camisa grafite',
+  alice: 'cabelo loiro longo com tiara e blusa vermelha',
+  bruno: 'cabelo curto, barba e camisa azul',
+  sofia: 'cabelo cacheado castanho, óculos e blusa roxa',
+  ivo: 'franja preta, headset de tecnologia e camisa escura',
+  sara: 'coque castanho, óculos e blusa verde',
+  pedro: 'cabelo curto, barba e camisa rosa',
+  larissa: 'cabelo cacheado preto, blusa verde-água e brinco',
+  felipe: 'moicano castanho, óculos e camisa grafite',
+  marina: 'cabelo ruivo longo, blusa laranja e lenço',
+  otto: 'cabelo grisalho, camisa azul e gravata',
+  lina: 'rabo de cavalo preto, óculos e blusa vermelha',
+  andre: 'cabelo castanho curto, camisa verde e gravata',
+  beatriz: 'cabelo castanho longo com tiara e blusa roxa',
+  thiago: 'franja preta, barba e camisa azul-marinho',
+  renata: 'cabelo cacheado, blusa rosa e lenço',
+  miguel: 'cabelo cacheado, óculos retangulares pretos, barba aparada e polo preta',
+};
 const ROOMS = {
   'big-boss': 'Sala do Big Boss', diretoria: 'Diretoria — Ella Ribeiro',
   podka: 'Estúdio Podka', reuniao: 'Sala de Reunião', mesas: 'Mesas de computador',
@@ -72,14 +106,14 @@ function agentLine(id) {
   const st = lastStatus && lastStatus.agents.find((x) => x.id === id);
   const label = st ? STATUS_LABEL[st.status] || st.status : 'status ainda não lido';
   const extra = st && st.open ? ` (${st.open} tarefa(s) aberta(s))` : '';
-  return `${a[1]} — ${a[2]}: ${label}${extra}.`;
+  return `${a[1]} — ${a[2]} (${LOOKS[id]}): ${label}${extra}.`;
 }
 
 WA.onInit().then(async () => {
   WA.chat.sendChatMessage(
     'Bem-vindo ao Ella Office no WorkAdventure! Sou a Ella Ribeiro. ' +
     'Digite "status", "agentes", "delegar Diego: revisar os pedidos" ou "ir reuniao". ' +
-    'Chegue perto de um agente para ver o status real dele.',
+    'Cada agente tem personagem próprio no mapa. Chegue perto de um agente para ver quem é e o status real dele.',
     'Ella Ribeiro',
   );
   try { await refreshStatus(true); } catch (e) {
