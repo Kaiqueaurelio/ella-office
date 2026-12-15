@@ -385,7 +385,10 @@ function drawWalls(view, signsOnly = false) {
     const cy = room.y * TILE + 17;
     ctx.font = '700 13px "Segoe UI", Arial, sans-serif';
     const w = ctx.measureText(room.name).width + 22;
-    const cx = room.x * TILE + 10 + w / 2;
+    // A placa da Diretoria fica mais à direita para o cartão da Ella
+    // (canto superior esquerdo) não cobrir o rótulo da sala.
+    const signOffset = room.id === 'diretoria' ? 196 : 10;
+    const cx = room.x * TILE + signOffset + w / 2;
     ctx.fillStyle = '#0b1e3a';
     ctx.beginPath();
     ctx.roundRect(cx - w / 2, cy - 12, w, 23, 7);
@@ -601,13 +604,19 @@ const KAIQUE_HEIGHT = 104;
 // Desenha o personagem com animação: ciclo de passos (balanço + sobe/desce)
 // andando, virada para esquerda/direita conforme a direção e idle sutil
 // parado. (x, y) é o centro do corpo; os pés ficam em y + 20.
+// Balanço vertical do personagem (andar/idle). O rótulo do nome usa o
+// mesmo valor para acompanhar a cabeça sem afastar após andar.
+function charBob(entity, x) {
+  return entity.moving ? Math.abs(Math.sin(entity.walkPhase || 0)) * 4.5
+    : Math.sin(performance.now() / 650 + x * 0.01) * 1.1;
+}
+
 function drawCharacter(c, x, y, id, options = {}) {
   const { dir = 'down', walkPhase = 0, moving = false, height = 92 } = options;
   const img = charImage(id);
   if (!img) return false;
   const w = height * (img.naturalWidth / img.naturalHeight);
-  const bob = moving ? Math.abs(Math.sin(walkPhase)) * 4.5
-    : Math.sin(performance.now() / 650 + x * 0.01) * 1.1;
+  const bob = charBob({ moving, walkPhase }, x);
   const sway = moving ? Math.sin(walkPhase) * 0.045 : 0;
   c.save();
   c.fillStyle = 'rgba(0,0,0,.25)';
@@ -740,13 +749,13 @@ function render() {
   for (const agent of state.agents) {
     const h = agent.id === 'ella' ? ELLA_HEIGHT : CHAR_HEIGHT;
     const near = state.nearAgent && state.nearAgent.id === agent.id;
-    drawNamePlate(agent.x, agent.y + 20 - h - 24, agent.name.split(' ')[0], agentStatus(agent.id), near);
+    drawNamePlate(agent.x, agent.y + 20 - charBob(agent, agent.x) - h - 24, agent.name.split(' ')[0], agentStatus(agent.id), near);
   }
   for (const person of state.people) {
     if (person.id === state.myId) continue;
     drawNamePlate(person.x, person.y - 52, person.name, null, false);
   }
-  drawNamePlate(kaique.x, kaique.y + 20 - KAIQUE_HEIGHT - 24,
+  drawNamePlate(kaique.x, kaique.y + 20 - charBob(kaique, kaique.x) - KAIQUE_HEIGHT - 24,
     isGuest() ? (state.guestName || 'Convidado') : 'Kaique', null, true);
   drawMinimap(view);
 }
@@ -2475,9 +2484,20 @@ async function enterOffice() {
   $('#app').hidden = false;
   resizeCanvas();
   const saved = readLocal(LS.pos, null);
-  if (saved && canStandAt(saved.x, saved.y)) {
-    kaique.x = saved.x;
-    kaique.y = saved.y;
+  if (isGuest()) {
+    if (saved && canStandAt(saved.x, saved.y)) {
+      kaique.x = saved.x;
+      kaique.y = saved.y;
+    }
+  } else {
+    // O dono sempre nasce na Sala do Big Boss ao entrar/logar.
+    // A posição salva antiga (ex.: Diretoria) não vence o spawn;
+    // ela é migrada para o spawn sem apagar tarefas/dados.
+    kaique.x = 9 * TILE;
+    kaique.y = 18 * TILE + 18;
+    kaique.path = [];
+    kaique.moving = false;
+    try { localStorage.setItem(LS.pos, JSON.stringify({ x: kaique.x, y: kaique.y })); } catch { /* sem storage */ }
   }
   camera.x = kaique.x;
   camera.y = kaique.y;

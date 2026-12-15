@@ -209,10 +209,16 @@ label { display: block; font-weight: 600; font-size: 13px; margin: 14px 0 6px; }
 
 #minimap {
   position: absolute; top: 12px; right: 12px; z-index: 10;
+  width: 128px; height: 90px;
   border-radius: 10px; border: 2px solid rgba(255,255,255,.75);
   box-shadow: 0 8px 24px rgba(0,0,0,.3);
   background: #20301f;
+  /* Menor e semitransparente para não esconder quem está no canto
+     nordeste do enquadramento; opaco ao passar o mouse/tocar. */
+  opacity: .82;
+  transition: opacity .15s ease;
 }
+#minimap:hover, #minimap:active { opacity: 1; }
 
 .joystick {
   position: absolute; left: 18px; bottom: 18px; z-index: 11;
