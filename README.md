@@ -210,7 +210,9 @@ scrypt dela. Não existe senha padrão nem senha no código.
 
 ## Limites honestos
 
-- **Sem vídeo, sem voz e sem multiplayer de pessoas reais.** É um escritório
+- **Sem vídeo.** Voz por proximidade (WebRTC entre pessoas reais presentes,
+  com permissão explícita de microfone e sinalização no próprio backend)
+  já existe; a qualidade depende da rede/NAT dos dois lados. É um escritório
   só seu, com agentes de IA — não é uma chamada com outras pessoas.
 - Os agentes não "trabalham sozinhos" dentro do site: quem executa as tarefas
   é a Ella fora daqui, operando a fila pela API protegida `/api/ella`. O site
