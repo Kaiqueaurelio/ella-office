@@ -6,7 +6,7 @@ import {
   requireOwner, sendJson, readBody, cleanString,
   getPasswordHash, createGuestCookie,
 } from './_auth.js';
-import { loadJson, saveJson } from './_store.js';
+import { loadJson, updateJson } from './_store.js';
 
 const FILE = 'data/invites.json';
 const hashToken = (token) => createHash('sha256').update(String(token)).digest('hex');
@@ -57,12 +57,11 @@ export default async function handler(req, res) {
         guestId: `convidado-${randomUUID().slice(0, 8)}`,
         inviteId: invite.id, name, appearance, exp: invite.expiresAt,
       };
-      return sendJson(res, 200, { ok: true, name },
+      return sendJson(res, 200, { ok: true, name, appearance },
         { 'Set-Cookie': createGuestCookie(req, passwordHash, guest) });
     }
 
     if (!(await requireOwner(req, res))) return;
-    const { invites } = await loadInvites();
 
     if (action === 'create') {
       const hours = Math.min(168, Math.max(1, Number(body.expiresHours) || 24));
@@ -75,19 +74,27 @@ export default async function handler(req, res) {
         expiresAt: Date.now() + hours * 60 * 60 * 1000,
         revoked: false,
       };
-      const next = [...invites.filter((i) => i.expiresAt > Date.now()), invite];
-      const saved = await saveJson(FILE, { invites: next }, 'Cria convite do Ella Office');
+      const updated = await updateJson(FILE, { invites: [] }, (raw) => {
+        const current = Array.isArray(raw.invites) ? raw.invites : [];
+        const next = [...current.filter((i) => i.expiresAt > Date.now()), invite];
+        return { data: { invites: next }, result: next };
+      }, 'Cria convite do Ella Office');
+      const invites = (updated.result || []).map(({ tokenHash, ...rest }) => rest);
       return sendJson(res, 201, {
-        ok: true, invite: { ...invite, tokenHash: undefined }, token,
-        path: `/?convite=${token}`, configPending: !saved.persisted,
+        ok: true, invite: { ...invite, tokenHash: undefined }, invites, token,
+        path: `/?convite=${token}`, configPending: !updated.persisted,
       });
     }
 
     if (action === 'revoke') {
       const id = cleanString(body.id, 40);
-      const next = invites.map((i) => (i.id === id ? { ...i, revoked: true } : i));
-      const saved = await saveJson(FILE, { invites: next }, 'Revoga convite do Ella Office');
-      return sendJson(res, 200, { ok: true, configPending: !saved.persisted });
+      const updated = await updateJson(FILE, { invites: [] }, (raw) => {
+        const current = Array.isArray(raw.invites) ? raw.invites : [];
+        const next = current.map((i) => (i.id === id ? { ...i, revoked: true } : i));
+        return { data: { invites: next }, result: next };
+      }, 'Revoga convite do Ella Office');
+      const invites = (updated.result || []).map(({ tokenHash, ...rest }) => rest);
+      return sendJson(res, 200, { ok: true, invites, configPending: !updated.persisted });
     }
 
     return sendJson(res, 400, { error: 'invalid_action' });

@@ -4,7 +4,7 @@
 // no repositório privado; sem token, memória com aviso configPending.
 import { randomUUID } from 'node:crypto';
 import { requireSession, sendJson, readBody, cleanString } from './_auth.js';
-import { loadJson, saveJson, activePresence } from './_store.js';
+import { loadJson, updateJson, readPresence } from './_store.js';
 
 const FILE = 'data/chat.json';
 const NEAR_RADIUS = 5 * 32;
@@ -30,7 +30,7 @@ export default async function handler(req, res) {
     const messages = Array.isArray(data.messages) ? data.messages : [];
 
     if (req.method === 'GET') {
-      const since = Number(req.query && req.query.since) || 0;
+      const since = Number(new URL(req.url, 'http://localhost').searchParams.get('since')) || 0;
       return sendJson(res, 200, {
         messages: messages.filter((m) => m.at > since && visibleTo(m, me)).slice(-100),
         configPending: !persisted,
@@ -51,7 +51,7 @@ export default async function handler(req, res) {
       }
       recipientIds = [toId];
     } else if (channel === 'perto') {
-      const people = activePresence();
+      const people = await readPresence();
       const mine = people.find((p) => p.id === me.id);
       const x = mine ? mine.x : Number(body.x) || 0;
       const y = mine ? mine.y : Number(body.y) || 0;
@@ -64,8 +64,12 @@ export default async function handler(req, res) {
       id: randomUUID().slice(0, 12), channel, text,
       fromId: me.id, fromName: me.name, recipientIds, at: Date.now(),
     };
-    const next = [...messages, message].slice(-500);
-    const saved = await saveJson(FILE, { messages: next }, 'Mensagem de chat do Ella Office');
+    const saved = await updateJson(FILE, { messages: [] }, (raw) => {
+      const current = Array.isArray(raw.messages) ? raw.messages : [];
+      const next = current.some((m) => m.id === message.id)
+        ? current : [...current, message].slice(-500);
+      return { data: { messages: next } };
+    }, 'Mensagem de chat do Ella Office');
     return sendJson(res, 201, { ok: true, message, configPending: !saved.persisted });
   } catch {
     return sendJson(res, 500, { error: 'chat_failed' });

@@ -46,6 +46,8 @@ const state = {
   role: 'owner',
   myId: 'kaique',
   guestName: null,
+  guestAppearance: null,
+  inviteNotice: '',
   people: [],
   chatMessages: [],
   chatSince: 0,
@@ -1296,7 +1298,11 @@ function drawFurnitureItem(f) {
 }
 
 // Sprite pixel de uma pessoa. (x, y) é o centro do corpo.
-function drawPerson(c, x, y, appearance, options = {}) {
+function drawPerson(c, x, y, rawAppearance, options = {}) {
+  const appearance = {
+    shirt: '#2e8b6e', hair: '#2b1a12', skin: '#c98a5e', hairStyle: 'curto',
+    ...(rawAppearance && typeof rawAppearance === 'object' ? rawAppearance : {}),
+  };
   const { dir = 'down', walkPhase = 0, moving = false, isElla = false, scale = 1 } = options;
   c.save();
   c.translate(x, y);
@@ -2014,13 +2020,26 @@ function setZoom(z) {
 /* ================= API ================= */
 
 async function api(path, options = {}) {
-  const res = await fetch(path, {
-    headers: { 'Content-Type': 'application/json' },
-    ...options,
-  });
-  let data = {};
-  try { data = await res.json(); } catch { /* resposta sem JSON */ }
-  return { status: res.status, ok: res.ok, data };
+  try {
+    const res = await fetch(path, {
+      headers: { 'Content-Type': 'application/json' },
+      ...options,
+    });
+    let data = {};
+    try { data = await res.json(); } catch { /* resposta sem JSON */ }
+    return { status: res.status, ok: res.ok, data };
+  } catch {
+    return { status: 0, ok: false, data: { message: 'Falha de rede ao falar com o escritório.' } };
+  }
+}
+
+async function apiRetry(path, options = {}, attempts = 3) {
+  let res = await api(path, options);
+  for (let i = 1; i < attempts && !res.ok && (res.status === 0 || res.status >= 500); i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 350 * i));
+    res = await api(path, options);
+  }
+  return res;
 }
 
 let toastTimer = null;
@@ -2081,7 +2100,7 @@ function updateEllaHud() {
   const status = agentStatus('ella');
   $('#ella-status').textContent = `Diretoria · ${STATUS_INFO[status].label}`;
   $('#ella-dot').className = `status-dot ${status}`;
-  const approvals = state.tasks.filter((t) => t.status === 'aguardando_aprovacao').length;
+  const approvals = isGuest() ? 0 : state.tasks.filter((t) => t.status === 'aguardando_aprovacao').length;
   const badge = $('#approvals-count');
   badge.textContent = approvals;
   badge.hidden = approvals === 0;
@@ -2525,7 +2544,9 @@ function teleportToRoom(roomId) {
 function testPodkaStudio() {
   teleportToRoom('estudio-podka');
   openPodkaPanel();
-  toast('🎙 Você está no Estúdio Podka. Aperta “Gravar episódio” que a Ella vem com o Miguel e o NO AR acende.');
+  toast(isGuest()
+    ? '🎙 Você está no Estúdio Podka. Veja os episódios e acompanhe a Ella e o Miguel por aqui.'
+    : '🎙 Você está no Estúdio Podka. Aperta “Gravar episódio” que a Ella vem com o Miguel e o NO AR acende.');
 }
 
 function openPodkaPanel() {
@@ -2579,7 +2600,7 @@ function openPodkaPanel() {
         ${!isGuest() && t.status === 'a_fazer' ? `<div class="actions"><button class="btn btn-primary btn-small" data-podka-start="${t.id}" type="button">Começar gravação agora</button></div>` : ''}
         ${!isGuest() && t.status === 'em_andamento' ? `<div class="actions"><button class="btn btn-small" data-podka-end="${t.id}" type="button">Encerrar gravação</button></div>` : ''}
       </article>`).join('')
-      : '<p class="muted">Nenhum episódio registrado ainda. Aperte “Gravar episódio” e a Ella vem pro estúdio com o Miguel.</p>'}
+      : `<p class="muted">${isGuest() ? 'Nenhum episódio registrado ainda. Quando a Ella gravar com o Miguel, ele aparece aqui igual ao painel do Kaique.' : 'Nenhum episódio registrado ainda. Aperte “Gravar episódio” e a Ella vem pro estúdio com o Miguel.'}</p>`}
   `);
   const gotoStudio = $('#podka-goto');
   if (gotoStudio) gotoStudio.addEventListener('click', () => {
@@ -3462,7 +3483,7 @@ async function startMeetingRecording(meeting) {
     toast('Este navegador não suporta gravação (MediaRecorder/microfone). Tente no Chrome do computador ou celular.', 'warn');
     return;
   }
-  let localStream = voice.on ? voice.stream : null;
+  let localStream = voice.micOn ? voice.stream : null;
   try {
     if (!localStream) {
       localStream = await navigator.mediaDevices.getUserMedia({
@@ -4059,6 +4080,7 @@ function bindHud() {
   search.addEventListener('blur', () => setTimeout(() => { results.hidden = true; }, 180));
 
   $('#btn-logout').addEventListener('click', async () => {
+    await leavePresence();
     await api('/api/auth', { method: 'POST', body: JSON.stringify({ action: 'logout' }) });
     window.location.reload();
   });
@@ -4069,12 +4091,12 @@ function bindHud() {
 /* ================= Objetos interativos ================= */
 
 async function loadBoards() {
-  const res = await api('/api/boards');
+  const res = await apiRetry('/api/boards', {}, 3);
   return res.ok ? res.data.boards : null;
 }
 
 async function saveBoards(patch) {
-  const res = await api('/api/boards', { method: 'POST', body: JSON.stringify(patch) });
+  const res = await apiRetry('/api/boards', { method: 'POST', body: JSON.stringify(patch) }, 2);
   if (!res.ok) toast(res.data.message || 'Não consegui salvar.', 'warn');
   else if (res.data.configPending) toast('Salvo só na memória do servidor: pode cair num redeploy.', 'warn');
   else toast('Salvo.');
@@ -4083,8 +4105,15 @@ async function saveBoards(patch) {
 
 async function openObjectsPanel(section = 'quadro') {
   currentPanel = { kind: 'objects', section };
+  openPanel('Objetos do escritório', '<p class="muted">Carregando objetos…</p>');
   const boards = await loadBoards();
-  if (!boards) return toast('Não consegui carregar os objetos.', 'warn');
+  if (!boards) {
+    openPanel('Objetos do escritório', `
+      <p class="muted">Não consegui carregar os objetos agora. Pode ser uma falha passageira de rede.</p>
+      <button class="btn btn-primary btn-block" id="objects-retry" type="button">Tentar de novo</button>`);
+    $('#objects-retry').addEventListener('click', () => openObjectsPanel(section));
+    return;
+  }
   const owner = !isGuest();
   const tabs = [['quadro', 'Quadro branco'], ['mural', 'Mural'], ['agenda', 'Agenda do dia'], ['posts', 'TV de posts'], ['atalhos', 'Atalhos']];
   let body = `<div class="chat-tabs">${tabs.map(([id, label]) =>
@@ -4198,7 +4227,7 @@ async function openObjectsPanel(section = 'quadro') {
         id: `stroke-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         color: ($('#wb-color') && $('#wb-color').value) || '#16233c',
         width: Number(($('#wb-width') && $('#wb-width').value) || 3),
-        author: owner ? 'Kaique' : (state.myName || 'Convidado'),
+        author: owner ? 'Kaique' : (state.guestName || 'Convidado'),
         points: [point(e)],
       };
       strokes.push(drawing);
@@ -4214,9 +4243,9 @@ async function openObjectsPanel(section = 'quadro') {
       const stroke = drawing;
       drawing = null;
       if (stroke.points.length < 2) { strokes = strokes.filter((st) => st !== stroke); redraw(); return; }
-      const res = await api('/api/boards', {
+      const res = await apiRetry('/api/boards', {
         method: 'POST', body: JSON.stringify({ whiteboardStroke: stroke }),
-      });
+      }, 3);
       const liveEl = $('#wb-live');
       if (res.ok) {
         rev = Number(res.data.rev) || rev;
@@ -4237,7 +4266,12 @@ async function openObjectsPanel(section = 'quadro') {
         return;
       }
       const fresh = await loadBoards();
-      if (!fresh || !fresh.whiteboard || fresh.whiteboard.private) return;
+      if (!fresh || !fresh.whiteboard) {
+        const liveEl = $('#wb-live');
+        if (liveEl) liveEl.textContent = '● reconectando…';
+        return;
+      }
+      if (fresh.whiteboard.private) return;
       const freshRev = Number(fresh.whiteboard.rev) || 0;
       if (freshRev === rev && !drawing) return;
       const mine = drawing;
@@ -4254,7 +4288,7 @@ async function openObjectsPanel(section = 'quadro') {
       if (clearBtn) clearBtn.addEventListener('click', async () => {
         strokes = []; redraw();
         await saveBoards({ whiteboard: {
-          text: $('#wb-text').value, strokes: [],
+          text: $('#wb-text').value, strokes: [], clearStrokes: true,
           meetingId: state.activeMeetingId || null,
         } });
       });
@@ -4301,17 +4335,46 @@ async function openObjectsPanel(section = 'quadro') {
 
 const isGuest = () => state.role === 'guest';
 
+const presenceClientId = (window.crypto?.randomUUID
+  ? window.crypto.randomUUID()
+  : `aba-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
+let socialStarted = false;
+let presenceLeft = false;
+
 async function heartbeat(extra = {}) {
+  if (presenceLeft) return { ok: false, status: 0, data: {} };
   const res = await api('/api/presence', {
     method: 'POST',
     body: JSON.stringify({
+      clientId: presenceClientId,
       x: kaique.x, y: kaique.y, dir: kaique.dir, moving: kaique.moving,
       status: $('#kaique-status').value, appearance: kaique.appearance,
       room: currentRoom() ? currentRoom().name : 'Corredor', ...extra,
     }),
   });
-  if (res.ok) { state.people = res.data.people || []; state.myId = res.data.me || state.myId; }
+  if (res.ok) {
+    const cutoff = Date.now() - 20_000;
+    state.people = (res.data.people || []).filter((person) => Number(person.at || 0) >= cutoff);
+    state.myId = res.data.me || state.myId;
+  }
   return res;
+}
+
+async function leavePresence() {
+  if (presenceLeft) return;
+  presenceLeft = true;
+  const body = JSON.stringify({ action: 'leave', clientId: presenceClientId });
+  try {
+    if (navigator.sendBeacon) {
+      const sent = navigator.sendBeacon('/api/presence',
+        new Blob([body], { type: 'application/json' }));
+      if (sent) return;
+    }
+  } catch { /* tenta fetch abaixo */ }
+  await fetch('/api/presence', {
+    method: 'POST', keepalive: true,
+    headers: { 'Content-Type': 'application/json' }, body,
+  }).catch(() => {});
 }
 
 async function pollChat() {
@@ -4334,16 +4397,14 @@ async function pollChat() {
 }
 
 function startSocial() {
+  if (socialStarted) { heartbeat(); return; }
+  socialStarted = true;
   heartbeat();
   pollChat();
   setInterval(() => heartbeat(), 2500);
   setInterval(pollChat, 3000);
-  window.addEventListener('beforeunload', () => {
-    navigator.sendBeacon && fetch('/api/presence', {
-      method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'leave' }),
-    }).catch(() => {});
-  });
+  window.addEventListener('pagehide', () => { leavePresence(); });
+  window.addEventListener('beforeunload', () => { leavePresence(); });
   document.querySelectorAll('[data-emote]').forEach((btn) => {
     btn.addEventListener('click', () => heartbeat({ emote: btn.dataset.emote }));
   });
@@ -4401,10 +4462,23 @@ function openChatPanel(channel = 'geral', toId = '') {
   });
 }
 
-async function openInvitesPanel() {
+async function openInvitesPanel(resultHtml = '') {
   currentPanel = { kind: 'invites' };
-  const res = await api('/api/invites');
-  const invites = res.ok ? res.data.invites : [];
+  openPanel('Convites', '<p class="muted">Carregando convites…</p>');
+  const res = await apiRetry('/api/invites', {}, 3);
+  if (!res.ok) {
+    openPanel('Convites', `
+      <p class="muted">Não consegui carregar os convites agora.</p>
+      <button class="btn btn-primary btn-block" id="invites-retry" type="button">Tentar de novo</button>`);
+    $('#invites-retry').addEventListener('click', () => openInvitesPanel(resultHtml));
+    return;
+  }
+  renderInvitesPanel(res.data.invites || [], resultHtml);
+}
+
+function renderInvitesPanel(invites, resultHtml = '') {
+  currentPanel = { kind: 'invites' };
+  const active = invites.filter((i) => !i.revoked && i.expiresAt > Date.now());
   openPanel('Convites', `
     <p class="muted">Gere um link temporário para alguém visitar o escritório. O convidado anda pelo mapa, usa o chat e os emotes — sem acesso às suas tarefas nem às configurações.</p>
     <form id="invite-form">
@@ -4419,16 +4493,25 @@ async function openInvitesPanel() {
       </select>
       <button class="btn btn-primary btn-block" type="submit">Gerar link de convite</button>
     </form>
-    <div id="invite-result"></div>
-    <h3>Convites ativos</h3>
-    ${invites.filter((i) => !i.revoked && i.expiresAt > Date.now()).length
-      ? invites.filter((i) => !i.revoked && i.expiresAt > Date.now()).map((i) => `
+    <div id="invite-result">${resultHtml}</div>
+    <h3>Convites ativos (${active.length})</h3>
+    ${active.length
+      ? active.map((i) => `
         <div class="chat-msg"><small>${esc(i.label)} · expira ${new Date(i.expiresAt).toLocaleString('pt-BR')}</small>
         <button class="btn btn-small btn-danger" data-revoke="${esc(i.id)}" type="button">Revogar</button></div>`).join('')
       : '<p class="muted">Nenhum convite ativo.</p>'}
   `);
+  const copyBtn = $('#copy-invite');
+  if (copyBtn) {
+    copyBtn.addEventListener('click', async () => {
+      const url = copyBtn.dataset.url || '';
+      try { await navigator.clipboard.writeText(url); toast('Link copiado.'); } catch { toast(url); }
+    });
+  }
   $('#invite-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    const submit = e.target.querySelector('button[type="submit"]');
+    submit.disabled = true;
     const created = await api('/api/invites', {
       method: 'POST',
       body: JSON.stringify({
@@ -4436,21 +4519,34 @@ async function openInvitesPanel() {
         expiresHours: Number($('#invite-hours').value),
       }),
     });
-    if (created.ok) {
-      const url = `${window.location.origin}${created.data.path}`;
-      $('#invite-result').innerHTML = `<p class="invite-link">${esc(url)}</p>
-        <button class="btn btn-block" id="copy-invite" type="button">Copiar link</button>
-        ${created.data.configPending ? '<p class="auth-warning">Aviso: sem armazenamento configurado, este convite fica só na memória do servidor e pode cair num redeploy.</p>' : ''}`;
-      $('#copy-invite').addEventListener('click', async () => {
-        try { await navigator.clipboard.writeText(url); toast('Link copiado.'); } catch { toast(url); }
-      });
-    } else toast(created.data.message || 'Não consegui gerar o convite.', 'warn');
+    submit.disabled = false;
+    if (!created.ok) {
+      toast(created.data.message || 'Não consegui gerar o convite.', 'warn');
+      return;
+    }
+    const url = `${window.location.origin}${created.data.path}`;
+    const html = `<p class="invite-link">${esc(url)}</p>
+      <button class="btn btn-block" id="copy-invite" data-url="${esc(url)}" type="button">Copiar link</button>
+      ${created.data.configPending ? '<p class="auth-warning">Aviso: sem armazenamento configurado, este convite fica só na memória do servidor e pode cair num redeploy.</p>' : ''}`;
+    // Atualiza a lista na hora, mantendo o link recém-gerado visível.
+    if (Array.isArray(created.data.invites)) renderInvitesPanel(created.data.invites, html);
+    else await openInvitesPanel(html);
+    toast('Convite gerado e já aparece na lista.');
   });
   $('#panel-body').querySelectorAll('[data-revoke]').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      await api('/api/invites', { method: 'POST', body: JSON.stringify({ action: 'revoke', id: btn.dataset.revoke }) });
+      btn.disabled = true;
+      const revoked = await api('/api/invites', {
+        method: 'POST', body: JSON.stringify({ action: 'revoke', id: btn.dataset.revoke }),
+      });
+      if (!revoked.ok) {
+        btn.disabled = false;
+        toast(revoked.data.message || 'Não consegui revogar o convite.', 'warn');
+        return;
+      }
       toast('Convite revogado.');
-      openInvitesPanel();
+      if (Array.isArray(revoked.data.invites)) renderInvitesPanel(revoked.data.invites);
+      else await openInvitesPanel();
     });
   });
 }
@@ -4479,7 +4575,7 @@ function openRoomsPanel() {
   `);
   $('#my-shirt').addEventListener('input', (e) => {
     kaique.appearance.shirt = e.target.value;
-    writeLocal('ella-office:shirt', e.target.value);
+    if (!isGuest()) writeLocal('ella-office:shirt', e.target.value);
     heartbeat();
   });
   $('#room-rug').addEventListener('input', (e) => {
@@ -4506,12 +4602,12 @@ function openRoomsPanel() {
 }
 
 
-/* ================= Voz por proximidade (WebRTC) =================
-   Áudio direto entre navegadores de pessoas reais presentes.
-   Chegar perto conecta e libera o som; afastar silencia e desconecta.
-   Sinalização pelo próprio backend (/api/voice). Nada é gravado. */
+/* ================= Proximidade (WebRTC) =================
+   Sessão de proximidade separada das mídias: ela só sinaliza e conecta
+   quem está perto. Microfone, câmera e tela ligam/desligam de forma
+   independente, cada um com sua permissão. Nada é gravado. */
 const voice = {
-  on: false, stream: null, peers: new Map(), pollTimer: null,
+  on: false, micOn: false, stream: null, peers: new Map(), pollTimer: null,
   proxTimer: null, audioCtx: null, localAnalyser: null,
   cameraStream: null, screenStream: null,
 };
@@ -4524,50 +4620,92 @@ async function voiceSignal(to, type, payload) {
 
 function voiceButton() { return $('#btn-voice'); }
 
-async function toggleVoice() {
+function proximitySupported() {
+  return Boolean(window.RTCPeerConnection && navigator.mediaDevices);
+}
+
+function startProximitySession() {
+  if (voice.on) return true;
+  if (!proximitySupported()) return false;
+  voice.on = true;
+  voice.pollTimer = setInterval(pollVoiceSignals, 1500);
+  voice.proxTimer = setInterval(voiceProximity, 1000);
+  pollVoiceSignals();
+  voiceProximity();
+  return true;
+}
+
+function updateVoiceButton() {
   const btn = voiceButton();
-  if (voice.on) { stopVoice(); return; }
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.RTCPeerConnection) {
+  if (!btn) return;
+  btn.classList.toggle('voice-on', voice.micOn);
+  if (!voice.micOn) btn.classList.remove('voice-speaking');
+  btn.setAttribute('aria-pressed', String(voice.micOn));
+  btn.textContent = voice.micOn ? '🎙️ Voz ligada' : '🎙️ Voz';
+}
+
+async function toggleVoice() {
+  if (voice.micOn) { stopMicrophone(); return; }
+  if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) {
     toast('Este navegador não suporta voz por proximidade (WebRTC/microfone).', 'warn');
     return;
   }
+  let stream;
   try {
-    voice.stream = await navigator.mediaDevices.getUserMedia({
+    stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true },
     });
   } catch {
     toast('Microfone não liberado. Permita o microfone no navegador para usar a voz.', 'warn');
     return;
   }
-  voice.on = true;
-  if (btn) { btn.classList.add('voice-on'); btn.setAttribute('aria-pressed', 'true'); btn.textContent = '🎙️ Voz ligada'; }
-  toast('Voz ligada. Chegue perto de alguém presente para conversar; afaste para silenciar.');
+  if (!startProximitySession()) {
+    stream.getTracks().forEach((track) => track.stop());
+    toast('Este navegador não suporta conexão por proximidade (WebRTC).', 'warn');
+    return;
+  }
+  voice.stream = stream;
+  voice.micOn = true;
+  for (const track of stream.getTracks()) {
+    track.addEventListener('ended', () => stopMicrophone(false));
+    for (const [id, peer] of voice.peers) {
+      peer.pc.addTrack(track, stream);
+      renegotiatePeer(id, peer);
+    }
+  }
+  updateVoiceButton();
   setupLocalSpeaking();
-  voice.pollTimer = setInterval(pollVoiceSignals, 1500);
-  voice.proxTimer = setInterval(voiceProximity, 1000);
-  pollVoiceSignals();
   voiceProximity();
+  toast('Voz ligada. Chegue perto de alguém presente para conversar; afaste para silenciar.');
 }
 
-function stopVoice() {
-  stopMedia('camera', false);
-  stopMedia('screen', false);
-  for (const [id, peer] of voice.peers) {
-    voiceSignal(id, 'bye', null).catch(() => {});
-    closeVoicePeer(id, peer);
-  }
-  voice.peers.clear();
-  if (voice.stream) voice.stream.getTracks().forEach((t) => t.stop());
+function stopMicrophone(announce = true) {
+  const stream = voice.stream;
   voice.stream = null;
-  voice.on = false;
-  clearInterval(voice.pollTimer);
-  clearInterval(voice.proxTimer);
-  const btn = voiceButton();
-  if (btn) { btn.classList.remove('voice-on', 'voice-speaking'); btn.setAttribute('aria-pressed', 'false'); btn.textContent = '🎙️ Voz'; }
-  toast('Voz desligada.');
+  voice.micOn = false;
+  voice.localAnalyser = null;
+  if (stream) {
+    for (const track of stream.getTracks()) {
+      for (const [id, peer] of voice.peers) {
+        const sender = peer.pc.getSenders().find((item) => item.track === track);
+        if (sender) {
+          try { peer.pc.removeTrack(sender); } catch { /* já removida */ }
+          renegotiatePeer(id, peer);
+        }
+      }
+      track.stop();
+    }
+  }
+  updateVoiceButton();
+  if (announce) {
+    toast(voice.cameraStream || voice.screenStream
+      ? 'Voz desligada. Câmera/tela continuam ligadas.'
+      : 'Voz desligada.');
+  }
 }
 
 function setupLocalSpeaking() {
+  if (!voice.stream) return;
   try {
     voice.audioCtx = voice.audioCtx || new (window.AudioContext || window.webkitAudioContext)();
     const source = voice.audioCtx.createMediaStreamSource(voice.stream);
@@ -4576,7 +4714,7 @@ function setupLocalSpeaking() {
     source.connect(voice.localAnalyser);
     const data = new Uint8Array(voice.localAnalyser.frequencyBinCount);
     const tick = () => {
-      if (!voice.on || !voice.localAnalyser) return;
+      if (!voice.micOn || !voice.localAnalyser) return;
       voice.localAnalyser.getByteTimeDomainData(data);
       let peak = 0;
       for (const v of data) peak = Math.max(peak, Math.abs(v - 128));
@@ -4639,18 +4777,23 @@ async function renegotiatePeer(id, peer) {
   } catch { /* proximidade tenta de novo */ }
 }
 
-/* Câmera e tela compartilhada por proximidade, na mesma conexão da voz.
-   Só liga com permissão explícita; nada é gravado. Sem TURN pago:
-   em rede muito fechada pode não conectar, igual à voz. */
+/* Câmera e tela por proximidade, independentes do microfone.
+   Só ligam com permissão explícita; nada é gravado. Sem TURN pago:
+   em rede muito fechada podem não conectar. */
 async function toggleMedia(kind) {
   const key = kind === 'camera' ? 'cameraStream' : 'screenStream';
   if (voice[key]) { stopMedia(kind, true); return; }
-  if (!voice.on) {
-    await toggleVoice();
-    if (!voice.on) return;
+  if (!proximitySupported()
+    || (kind === 'camera' && !navigator.mediaDevices.getUserMedia)
+    || (kind === 'screen' && !navigator.mediaDevices.getDisplayMedia)) {
+    toast(kind === 'camera'
+      ? 'Este navegador não suporta câmera por proximidade.'
+      : 'Este navegador não suporta compartilhar tela.', 'warn');
+    return;
   }
+  let stream;
   try {
-    voice[key] = kind === 'camera'
+    stream = kind === 'camera'
       ? await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 400 } } })
       : await navigator.mediaDevices.getDisplayMedia({ video: true });
   } catch {
@@ -4659,7 +4802,13 @@ async function toggleMedia(kind) {
       : 'Compartilhamento de tela cancelado ou não suportado neste aparelho.', 'warn');
     return;
   }
-  const stream = voice[key];
+  // Só a sessão de sinalização é necessária — microfone não é pedido.
+  if (!startProximitySession()) {
+    stream.getTracks().forEach((track) => track.stop());
+    toast('Este navegador não suporta conexão por proximidade (WebRTC).', 'warn');
+    return;
+  }
+  voice[key] = stream;
   for (const track of stream.getTracks()) {
     track.addEventListener('ended', () => stopMedia(kind, true));
     for (const [id, peer] of voice.peers) {
@@ -4670,6 +4819,7 @@ async function toggleMedia(kind) {
   videoTile(`local-${kind}`, kind === 'camera' ? 'Você' : 'Sua tela', stream,
     { local: kind === 'camera', screen: kind === 'screen' });
   updateMediaButton(kind);
+  voiceProximity();
   toast(kind === 'camera'
     ? 'Câmera ligada. Quem estiver perto vê você; afaste para sair do vídeo.'
     : 'Tela compartilhada com quem estiver perto. Toque em Tela de novo para parar.');
@@ -4682,7 +4832,7 @@ function stopMedia(kind, renegotiate) {
   voice[key] = null;
   for (const track of stream.getTracks()) {
     for (const [id, peer] of voice.peers) {
-      const sender = peer.pc.getSenders().find((s) => s.track === track);
+      const sender = peer.pc.getSenders().find((item) => item.track === track);
       if (sender) {
         try { peer.pc.removeTrack(sender); } catch { /* já removida */ }
         if (renegotiate) renegotiatePeer(id, peer);
@@ -4710,7 +4860,14 @@ function createVoicePeer(id) {
     iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
   });
   const peer = { pc, audioEl: null, videoTile: null, speaking: false, pendingIce: [], remoteStream: null };
-  for (const track of voice.stream.getTracks()) pc.addTrack(track, voice.stream);
+  // Recebe áudio/vídeo mesmo sem ligar microfone/câmera deste lado.
+  try {
+    pc.addTransceiver('audio', { direction: 'recvonly' });
+    pc.addTransceiver('video', { direction: 'recvonly' });
+  } catch { /* navegadores antigos negociam pelas trilhas */ }
+  if (voice.stream) {
+    for (const track of voice.stream.getTracks()) pc.addTrack(track, voice.stream);
+  }
   for (const stream of [voice.cameraStream, voice.screenStream]) {
     if (stream) for (const track of stream.getTracks()) pc.addTrack(track, stream);
   }
@@ -4754,7 +4911,7 @@ function createVoicePeer(id) {
   };
   pc.onconnectionstatechange = () => {
     if (['failed', 'closed'].includes(pc.connectionState) && voice.peers.has(id)) {
-      toast('A voz com uma pessoa caiu (rede/NAT). Chegue perto de novo para tentar outra vez.', 'warn');
+      toast('A conexão de proximidade com uma pessoa caiu (rede/NAT). Chegue perto de novo para tentar outra vez.', 'warn');
       closeVoicePeer(id, peer);
     }
   };
@@ -4878,8 +5035,12 @@ async function enterOffice() {
   }
   camera.x = kaique.x;
   camera.y = kaique.y;
-  const savedShirt = readLocal('ella-office:shirt', null);
-  if (savedShirt) kaique.appearance.shirt = savedShirt;
+  if (isGuest() && state.guestAppearance) {
+    kaique.appearance = { ...kaique.appearance, ...state.guestAppearance };
+  } else if (!isGuest()) {
+    const savedShirt = readLocal('ella-office:shirt', null);
+    if (savedShirt) kaique.appearance.shirt = savedShirt;
+  }
   const savedRug = readLocal('ella-office:rug', null);
   const dirRoom = ROOMS.find((r) => r.id === 'diretoria');
   if (savedRug && dirRoom) dirRoom.rug = savedRug;
@@ -4890,7 +5051,7 @@ async function enterOffice() {
   if (introFrame) frameInitial();
   else camera.zoom = window.innerWidth < 720 ? 0.78 : 1.05;
   if (isGuest()) {
-    for (const id of ['btn-live', 'btn-tasks', 'btn-approvals', 'btn-meetings', 'btn-new-agent', 'btn-invites']) {
+    for (const id of ['btn-live', 'btn-tasks', 'btn-approvals', 'btn-meetings', 'btn-new-agent', 'btn-invites', 'btn-podka-test', 'btn-notify']) {
       document.getElementById(id).hidden = true;
     }
     document.querySelector('.kaique-status strong').textContent = state.guestName || 'Convidado';
@@ -4904,6 +5065,13 @@ async function enterOffice() {
   const ok = await loadOfficeData();
   if (!ok) return;
   startSocial();
+  // Sinalização de proximidade sem pedir microfone/câmera: assim quem
+  // só recebe câmera/tela de outra pessoa já está conectado.
+  startProximitySession();
+  if (state.inviteNotice) {
+    toast(state.inviteNotice, 'warn');
+    state.inviteNotice = '';
+  }
   if (state.configPending) {
     toast('Você entrou. O armazenamento do servidor ainda não está configurado, então tarefas ainda não salvam.', 'warn');
   }
@@ -4993,6 +5161,7 @@ function bindAuth() {
     if (res.ok) {
       state.role = 'guest';
       state.guestName = res.data.name;
+      state.guestAppearance = res.data.appearance || null;
       window.history.replaceState({}, '', window.location.pathname);
       enterOffice();
     } else {
@@ -5036,6 +5205,15 @@ async function init() {
     if (res.data.role === 'guest') {
       state.role = 'guest';
       state.guestName = res.data.guestName;
+      state.guestAppearance = res.data.guestAppearance || null;
+      if (inviteToken) {
+        state.inviteNotice = 'Você já está como convidado neste navegador. Este link de convite não foi usado de novo; para entrar com outro nome, saia primeiro ou abra numa janela anônima.';
+        window.history.replaceState({}, '', window.location.pathname);
+      }
+      enterOffice();
+    } else if (inviteToken && res.data.passwordConfigured && res.data.authenticated) {
+      state.inviteNotice = 'Você abriu um link de convite já logado como Admin (Kaique), então entrou como dono e o convite não foi consumido. Para testar como convidado, abra o link numa janela anônima ou em outro aparelho.';
+      window.history.replaceState({}, '', window.location.pathname);
       enterOffice();
     } else if (inviteToken && res.data.passwordConfigured && !res.data.authenticated) {
       showAuth('guest');

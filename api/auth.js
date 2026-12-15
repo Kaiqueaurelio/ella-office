@@ -16,6 +16,7 @@ export default async function handler(req, res) {
         authenticated: Boolean(session && session.role === 'owner'),
         role: session ? session.role : null,
         guestName: session && session.role === 'guest' ? session.name : null,
+        guestAppearance: session && session.role === 'guest' ? session.appearance : null,
         storageConfigured: storageConfigured(),
         storageBackend: storageBackend(),
       });

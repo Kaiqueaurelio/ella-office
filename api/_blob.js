@@ -8,18 +8,24 @@ export function blobConfigured() {
 }
 
 export async function blobGetJson(path) {
+  const found = await blobGetJsonWithEtag(path);
+  return found ? found.data : null;
+}
+
+export async function blobGetJsonWithEtag(path) {
   const result = await get(path, { access: 'private', useCache: false });
   if (!result || !result.stream) return null;
   const text = await new Response(result.stream).text();
   if (!text) return null;
-  return JSON.parse(text);
+  return { data: JSON.parse(text), etag: result.blob?.etag || null };
 }
 
-export async function blobPutJson(path, data) {
-  await put(path, JSON.stringify(data, null, 2) + '\n', {
+export async function blobPutJson(path, data, options = {}) {
+  return put(path, JSON.stringify(data, null, 2) + '\n', {
     access: 'private',
     addRandomSuffix: false,
-    allowOverwrite: true,
+    allowOverwrite: options.allowOverwrite !== false,
+    ...(options.ifMatch ? { ifMatch: options.ifMatch } : {}),
     contentType: 'application/json',
     cacheControlMaxAge: 0,
   });

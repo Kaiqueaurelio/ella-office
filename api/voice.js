@@ -1,11 +1,14 @@
-// /api/voice — sinalização WebRTC da voz por proximidade.
-// Só repassa ofertas/respostas/candidatos entre pessoas presentes
-// (dono e convidados autenticados). Áudio vai direto entre navegadores
-// (peer-to-peer), nada é gravado nem passa pelo servidor.
+// /api/voice — sinalização WebRTC de proximidade (voz, câmera e tela).
+// As filas ficam no armazenamento comum com atualização condicional,
+// para oferta/resposta não se perderem entre instâncias serverless.
+// Mídia vai direto entre navegadores; nada é gravado.
+import { randomUUID } from 'node:crypto';
 import { requireSession, sendJson, readBody, cleanString } from './_auth.js';
-import { store } from './_store.js';
+import { updateJson } from './_store.js';
 
-if (!store.voiceSignals) store.voiceSignals = new Map();
+const FILE = 'data/voice-signals.json';
+const FALLBACK = { queues: {} };
+const TYPES = ['offer', 'answer', 'ice', 'bye'];
 
 function identity(session) {
   return session.role === 'owner'
@@ -13,7 +16,18 @@ function identity(session) {
     : { id: session.guestId, name: session.name };
 }
 
-const TYPES = ['offer', 'answer', 'ice', 'bye'];
+function prune(state, now = Date.now()) {
+  const queues = state && typeof state.queues === 'object' && state.queues
+    ? state.queues : {};
+  for (const [id, queue] of Object.entries(queues)) {
+    const fresh = (Array.isArray(queue) ? queue : [])
+      .filter((signal) => signal && now - Number(signal.at || 0) < 30_000)
+      .slice(-80);
+    if (fresh.length) queues[id] = fresh;
+    else delete queues[id];
+  }
+  return { queues };
+}
 
 export default async function handler(req, res) {
   try {
@@ -22,12 +36,18 @@ export default async function handler(req, res) {
     const me = identity(session);
 
     if (req.method === 'GET') {
-      const queue = store.voiceSignals.get(me.id) || [];
-      store.voiceSignals.delete(me.id);
-      const now = Date.now();
+      const updated = await updateJson(FILE, FALLBACK, (raw) => {
+        const state = prune(raw);
+        const signals = state.queues[me.id] || [];
+        if (!signals.length) {
+          return { data: state, result: signals, changed: false };
+        }
+        delete state.queues[me.id];
+        return { data: state, result: signals };
+      }, 'Entrega sinais de proximidade do Ella Office');
       return sendJson(res, 200, {
-        signals: queue.filter((s) => now - s.at < 30000),
-        me: me.id,
+        signals: updated.result || [], me: me.id,
+        configPending: !updated.persisted,
       });
     }
     if (req.method !== 'POST') return sendJson(res, 405, { error: 'method_not_allowed' });
@@ -42,10 +62,17 @@ export default async function handler(req, res) {
     if (JSON.stringify(payload || {}).length > 20000) {
       return sendJson(res, 413, { error: 'payload_too_large' });
     }
-    const queue = store.voiceSignals.get(to) || [];
-    queue.push({ from: me.id, fromName: me.name, type, payload, at: Date.now() });
-    store.voiceSignals.set(to, queue.slice(-60));
-    return sendJson(res, 200, { ok: true });
+    const signal = {
+      id: randomUUID(), from: me.id, fromName: me.name, type, payload, at: Date.now(),
+    };
+    const updated = await updateJson(FILE, FALLBACK, (raw) => {
+      const state = prune(raw);
+      const queue = state.queues[to] || [];
+      if (!queue.some((item) => item.id === signal.id)) queue.push(signal);
+      state.queues[to] = queue.slice(-80);
+      return { data: state, result: { ok: true } };
+    }, 'Sinal de proximidade do Ella Office');
+    return sendJson(res, 200, { ok: true, configPending: !updated.persisted });
   } catch {
     return sendJson(res, 500, { error: 'voice_failed' });
   }

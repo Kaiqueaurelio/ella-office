@@ -4,7 +4,7 @@
 // Quadro colaborativo: dono e convidado desenham (traço a traço, com
 // autor); anotação, mural, posts, atalhos e apagar o quadro são do dono.
 import { requireSession, requireOwner, sendJson, readBody, cleanString } from './_auth.js';
-import { loadJson, saveJson } from './_store.js';
+import { loadJson, updateJson } from './_store.js';
 
 const FILE = 'data/boards.json';
 const FALLBACK = {
@@ -42,11 +42,22 @@ function sanitizeBoards(body, current) {
     next.whiteboard = structuredClone(FALLBACK.whiteboard);
   }
   if (body.whiteboard && typeof body.whiteboard === 'object') {
+    const submitted = Array.isArray(body.whiteboard.strokes)
+      ? body.whiteboard.strokes.slice(-600).map((st) => sanitizeStroke(st, st && st.author)).filter(Boolean)
+      : [];
+    // Salvar anotação não apaga traço que chegou depois da tela abrir:
+    // junta por id. Apagar de verdade exige clearStrokes explícito.
+    const byId = new Map();
+    if (!body.whiteboard.clearStrokes) {
+      for (const st of (Array.isArray(next.whiteboard.strokes) ? next.whiteboard.strokes : [])) {
+        const clean = sanitizeStroke(st, st && st.author);
+        if (clean) byId.set(clean.id, clean);
+      }
+    }
+    for (const st of submitted) byId.set(st.id, st);
     next.whiteboard = {
       text: cleanString(body.whiteboard.text, 4000),
-      strokes: Array.isArray(body.whiteboard.strokes)
-        ? body.whiteboard.strokes.slice(-600).map((st) => sanitizeStroke(st, st && st.author)).filter(Boolean)
-        : [],
+      strokes: [...byId.values()].slice(-600),
       meetingId: cleanString(body.whiteboard.meetingId, 80) || null,
       updatedAt: new Date().toISOString(),
       rev: (Number(next.whiteboard.rev) || 0) + 1,
@@ -88,8 +99,8 @@ export default async function handler(req, res) {
     if (req.method !== 'POST') return sendJson(res, 405, { error: 'method_not_allowed' });
     const body = await readBody(req);
     // Traço colaborativo: dono e convidado desenham, um traço por vez,
-    // sem apagar o desenho dos outros. Quadro ligado a reunião ativa
-    // continua privado: convidado não vê nem desenha nele.
+    // sem apagar o desenho dos outros. A atualização condicional relê
+    // e reaplica se outra pessoa gravar no meio (sem traço perdido).
     if (body.whiteboardStroke) {
       if (session.role === 'guest' && boards.whiteboard && boards.whiteboard.meetingId) {
         return sendJson(res, 403, {
@@ -99,25 +110,43 @@ export default async function handler(req, res) {
       }
       const stroke = sanitizeStroke(body.whiteboardStroke, session.name || 'Convidado');
       if (!stroke) return sendJson(res, 400, { error: 'invalid_stroke' });
-      const next = structuredClone(boards);
-      if (!next.whiteboard || typeof next.whiteboard !== 'object') {
-        next.whiteboard = structuredClone(FALLBACK.whiteboard);
+      let privateNow = false;
+      const updated = await updateJson(FILE, FALLBACK, (raw) => {
+        const current = { ...structuredClone(FALLBACK), ...raw };
+        if (session.role === 'guest' && current.whiteboard?.meetingId) {
+          privateNow = true;
+          return { data: current, result: null, changed: false };
+        }
+        const next = structuredClone(current);
+        if (!next.whiteboard || typeof next.whiteboard !== 'object') {
+          next.whiteboard = structuredClone(FALLBACK.whiteboard);
+        }
+        const strokes = Array.isArray(next.whiteboard.strokes) ? next.whiteboard.strokes : [];
+        if (!strokes.some((st) => st && st.id === stroke.id)) strokes.push(stroke);
+        next.whiteboard.strokes = strokes.slice(-600);
+        next.whiteboard.updatedAt = new Date().toISOString();
+        next.whiteboard.rev = (Number(next.whiteboard.rev) || 0) + 1;
+        return { data: next, result: next.whiteboard.rev };
+      }, 'Traço no quadro colaborativo do Ella Office');
+      if (privateNow) {
+        return sendJson(res, 403, {
+          error: 'whiteboard_private',
+          message: 'O quadro está ligado a uma reunião em andamento e é privado para os participantes.',
+        });
       }
-      const strokes = Array.isArray(next.whiteboard.strokes) ? next.whiteboard.strokes : [];
-      if (!strokes.some((st) => st && st.id === stroke.id)) strokes.push(stroke);
-      next.whiteboard.strokes = strokes.slice(-600);
-      next.whiteboard.updatedAt = new Date().toISOString();
-      next.whiteboard.rev = (Number(next.whiteboard.rev) || 0) + 1;
-      const savedStroke = await saveJson(FILE, next, 'Traço no quadro colaborativo do Ella Office');
       return sendJson(res, 200, {
-        ok: true, stroke, rev: next.whiteboard.rev,
-        boards: next, configPending: !savedStroke.persisted,
+        ok: true, stroke, rev: updated.result,
+        boards: updated.data, configPending: !updated.persisted,
       });
     }
     if (!(await requireOwner(req, res))) return;
-    const next = sanitizeBoards(body, boards);
-    const saved = await saveJson(FILE, next, 'Atualiza objetos do Ella Office');
-    return sendJson(res, 200, { ok: true, boards: next, configPending: !saved.persisted });
+    const updated = await updateJson(FILE, FALLBACK, (raw) => {
+      const current = { ...structuredClone(FALLBACK), ...raw };
+      return { data: sanitizeBoards(body, current) };
+    }, 'Atualiza objetos do Ella Office');
+    return sendJson(res, 200, {
+      ok: true, boards: updated.data, configPending: !updated.persisted,
+    });
   } catch {
     return sendJson(res, 500, { error: 'boards_failed' });
   }
