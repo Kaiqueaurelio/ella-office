@@ -277,7 +277,7 @@ combinadas e compromissos.
   áudio automaticamente ao falar pelo microfone, pelo painel do agente
   ou chamando pelo nome, com “ouvir de novo” e botão para silenciar as
   vozes. Servidor tenta primeiro a API de áudio NVIDIA Magpie TTS
-  (`/api/agent-voice`, vozes pt-BR Louise/Isabela/Diego, chave só no
+  (`/api/agent-brain` mode=voice, vozes pt-BR Louise/Isabela/Diego, chave só no
   servidor); sem chave ou sem áudio da NVIDIA, usa a voz pt-BR do
   navegador mantendo o perfil e mostrando a fonte real.
 - **Cérebro dos agentes via NVIDIA** (`/api/agent-brain`): com

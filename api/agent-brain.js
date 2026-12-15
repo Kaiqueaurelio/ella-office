@@ -4,8 +4,80 @@
 // endpoint responde configured:false e o cliente usa o fallback local
 // honesto baseado em status real, sem fingir pensamento de IA.
 import { requireOwner, readBody, sendJson, cleanString } from './_auth.js';
+import { voiceProfileFor, nvidiaVoiceName } from '../js/voice-profiles.js';
 
 const NVIDIA_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
+
+/* Voz dos agentes via NVIDIA Magpie TTS (mode:"voice" neste mesmo
+   endpoint — o plano Hobby da Vercel limita 12 funções serverless, e
+   o escritório já usa todas). Chave só no servidor; sem chave ou sem
+   áudio da NVIDIA, JSON pedindo o fallback honesto da voz do
+   navegador com o perfil do agente. */
+async function handleAgentVoice(res, body) {
+  const agentId = cleanString(body.agentId, 60) || 'ella';
+  const text = cleanString(body.text, 700);
+  if (!text) return sendJson(res, 400, { error: 'Texto vazio.' });
+  const fallback = (configured, message) => sendJson(res, 200, {
+    configured, source: 'browser-fallback', message,
+  });
+  const apiKey = process.env.NVIDIA_API_KEY;
+  if (!apiKey) return fallback(false, 'Chave NVIDIA ainda não configurada; usando a voz do navegador.');
+
+  const profile = voiceProfileFor(agentId);
+  const functionId = process.env.NVIDIA_TTS_FUNCTION_ID || '877104f7-e885-42b9-8de8-f6e4c6303969';
+  const ttsUrl = process.env.NVIDIA_TTS_URL
+    || `https://${functionId}.invocation.api.nvcf.nvidia.com/v1/audio/synthesize`;
+  const form = new FormData();
+  form.set('text', text);
+  form.set('language', 'pt-BR');
+  form.set('voice', nvidiaVoiceName(profile));
+  form.set('model', process.env.NVIDIA_TTS_MODEL || 'magpie-tts-multilingual');
+  form.set('sample_rate_hz', '22050');
+  form.set('encoding', 'LINEAR_PCM');
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15_000);
+    const response = await fetch(ttsUrl, {
+      method: 'POST',
+      signal: controller.signal,
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        Accept: 'audio/wav, application/json',
+        'NVCF-POLL-SECONDS': '10',
+      },
+      body: form,
+    });
+    clearTimeout(timer);
+    const contentType = response.headers.get('content-type') || '';
+    if (!response.ok) {
+      return fallback(true, `NVIDIA TTS respondeu ${response.status}; usando a voz do navegador.`);
+    }
+    if (contentType.includes('application/json')) {
+      const data = await response.json().catch(() => null);
+      const encoded = data?.audio || data?.audioContent || data?.data?.audio;
+      if (typeof encoded === 'string' && encoded.length > 100) {
+        res.writeHead(200, {
+          'Content-Type': 'audio/wav', 'Cache-Control': 'no-store',
+          'X-Voice-Source': 'nvidia-magpie', 'X-Voice-Agent': agentId,
+        });
+        return res.end(Buffer.from(encoded, 'base64'));
+      }
+      return fallback(true, 'NVIDIA TTS não devolveu áudio agora; usando a voz do navegador.');
+    }
+    const audio = Buffer.from(await response.arrayBuffer());
+    if (audio.length < 100) return fallback(true, 'NVIDIA TTS devolveu áudio vazio; usando a voz do navegador.');
+    res.writeHead(200, {
+      'Content-Type': contentType.includes('audio') ? contentType : 'audio/wav',
+      'Cache-Control': 'no-store',
+      'X-Voice-Source': 'nvidia-magpie', 'X-Voice-Agent': agentId,
+    });
+    return res.end(audio);
+  } catch {
+    return fallback(true, 'Falha ao chamar a NVIDIA TTS agora; usando a voz do navegador.');
+  }
+}
+
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return sendJson(res, 405, { error: 'Método não permitido.' });
@@ -13,6 +85,7 @@ export default async function handler(req, res) {
   if (!session) return;
 
   const body = await readBody(req).catch(() => ({}));
+  if (body.mode === 'voice') return handleAgentVoice(res, body);
   const command = cleanString(body.command, 600);
   const agents = Array.isArray(body.agents) ? body.agents.slice(0, 40) : [];
   const context = cleanString(body.context, 1200);

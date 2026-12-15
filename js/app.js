@@ -2334,7 +2334,7 @@ function openPodkaPanel() {
    Comando vira tarefa REAL delegada, com contexto da frente. */
 /* Voz de cada agente: perfil fixo (gênero, voz-base, tom e ritmo em
    js/voice-profiles.js). Primeiro tenta a API de áudio NVIDIA Magpie
-   no servidor (/api/agent-voice, chave só no servidor); sem chave ou
+   no servidor (/api/agent-brain mode=voice, chave só no servidor); sem chave ou
    sem resposta de áudio, cai para a voz pt-BR do navegador mantendo
    o perfil — e diz a fonte, sem fingir que veio da NVIDIA. */
 let voicesMuted = false;
@@ -2366,10 +2366,10 @@ function speakWithBrowserVoice(agentId, text, profile) {
 }
 async function playNvidiaVoice(agentId, text, profile) {
   if (isGuest()) return false; // convidado não usa a chave do dono
-  const res = await fetch('/api/agent-voice', {
+  const res = await fetch('/api/agent-brain', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ agentId, text }),
+    body: JSON.stringify({ mode: 'voice', agentId, text }),
   });
   const type = res.headers.get('content-type') || '';
   if (!res.ok || !type.includes('audio')) return false;
