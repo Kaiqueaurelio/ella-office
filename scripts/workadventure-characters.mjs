@@ -11,7 +11,7 @@ import { deflateSync } from 'node:zlib';
 
 // id, pele, cabelo, camisa, calça, sapato, penteado, acessório, descrição
 export const CHARACTERS = [
-  ['ella', '#f2c9a4', '#b3311f', '#2e9e5b', '#2f5fb2', '#ffffff', 'longo', 'coracao', 'cabelo vermelho longo ondulado, regata verde, jeans azul e colar de coração'],
+  ['ella', '#f2c9a4', '#b3311f', '#2e9e5b', '#2f5fb2', '#ffffff', 'longo', 'coracao', 'cabelo vermelho longo ondulado, sardas, olhos verdes, regata verde, jeans azul, tênis branco, relógio dourado e colar de coração'],
   ['bia', '#c68863', '#3a2418', '#e05a8a', '#f2e6d8', '#b3311f', 'longo', 'headset', 'cabelo castanho longo, blusa rosa e headset de atendimento'],
   ['rafa', '#f2c9a4', '#1c1c1c', '#2f6fb2', '#22304a', '#1c1c1c', 'curto', 'barba', 'cabelo curto preto, barba, camisa azul'],
   ['camila', '#8a5a3b', '#5a3318', '#7a4fb5', '#1c1c1c', '#e05a8a', 'rabo', 'brinco', 'rabo de cavalo castanho, blusa roxa e brinco dourado'],
@@ -147,8 +147,57 @@ export function spritePixels(c) {
     set(13, 14, [212, 175, 55, 255]); set(18, 14, [212, 175, 55, 255]);
     rect(14, 15, 4, 2, [220, 60, 80, 255]); set(15, 17, [220, 60, 80, 255]); set(16, 17, [220, 60, 80, 255]);
   }
+  // Fidelidade Kaique/Ella: traços reais, sem inicial no peito.
+  if (c.id === 'kaique') {
+    // fade nas laterais, topo curto preto, sobrancelhas grossas
+    rect(10, 2, 12, 3, hair); rect(10, 5, 2, 4, shade(c.hair, 1.6)); rect(20, 5, 2, 4, shade(c.hair, 1.6));
+    rect(11, 7, 4, 1, dark); rect(17, 7, 4, 1, dark);
+    rect(12, 8, 2, 2, [70, 42, 28, 255]); rect(18, 8, 2, 2, [70, 42, 28, 255]);
+    set(12, 8, [255, 255, 255, 255]); set(18, 8, [255, 255, 255, 255]);
+    // barba desenhada na mandíbula + sorriso com dentes (rosto dele)
+    rect(10, 9, 12, 5, skin); // bochechas de pele (barba não é bloco)
+    rect(10, 10, 1, 4, hair); rect(21, 10, 1, 4, hair); rect(11, 13, 10, 1, hair);
+    rect(12, 12, 1, 1, hair); rect(19, 12, 1, 1, hair);
+    rect(13, 11, 6, 2, [255, 255, 255, 255]); rect(13, 11, 6, 1, [210, 210, 210, 255]);
+    rect(12, 10, 8, 1, hair); // bigode
+    // camiseta branca lisa, gola, mangas curtas e braços de pele
+    rect(9, 15, 14, 8, [255, 255, 255, 255]); rect(20, 15, 3, 8, [225, 228, 232, 255]);
+    rect(13, 15, 6, 1, [210, 214, 220, 255]);
+    rect(6, 15, 3, 4, [240, 242, 245, 255]); rect(23, 15, 3, 4, [225, 228, 232, 255]);
+    rect(6, 19, 3, 4, skin); rect(23, 19, 3, 4, shade(c.skin, 0.92));
+    // jeans azul escuro e tênis brancos separados
+    rect(11, 23, 4, 6, [38, 78, 138, 255]); rect(17, 23, 4, 6, [32, 66, 118, 255]);
+    rect(10, 29, 6, 2, [255, 255, 255, 255]); rect(16, 29, 6, 2, [240, 242, 245, 255]);
+    rect(10, 30, 6, 1, [200, 205, 212, 255]); rect(16, 30, 6, 1, [200, 205, 212, 255]);
+  }
+  if (c.id === 'ella') {
+    // olhos verdes, sardas reforçadas, boca natural
+    rect(12, 8, 2, 2, [34, 139, 74, 255]); rect(18, 8, 2, 2, [34, 139, 74, 255]);
+    set(12, 8, [255, 255, 255, 255]); set(18, 8, [255, 255, 255, 255]);
+    for (const [x, y] of [[11, 9], [13, 10], [15, 10], [16, 10], [18, 10], [20, 9]]) set(x, y, [190, 110, 70, 255]);
+    rect(14, 11, 4, 1, [190, 90, 90, 255]);
+    // cabelo vermelho longo ondulado: ondas e brilho
+    for (let y = 4; y < 20; y++) {
+      const wave = (y % 4 < 2) ? 0 : 1;
+      rect(7 + wave, y, 3, 1, hair); rect(22 - wave, y, 3, 1, shade(c.hair, 0.82));
+      if (y % 3 === 0) { set(8 + wave, y, [215, 90, 60, 255]); set(23 - wave, y, [190, 70, 48, 255]); }
+    }
+    rect(9, 2, 14, 4, hair); rect(9, 2, 14, 1, [215, 90, 60, 255]);
+    // regata verde: decote, alças, braços de pele, relógio dourado
+    rect(9, 15, 14, 8, shirt); rect(20, 15, 3, 8, shade(c.shirt, 0.75));
+    rect(13, 15, 6, 2, skin); rect(14, 17, 4, 1, skin);
+    rect(9, 15, 3, 3, shirt); rect(20, 15, 3, 3, shade(c.shirt, 0.8));
+    rect(6, 15, 3, 8, skin); rect(23, 15, 3, 8, shade(c.skin, 0.92));
+    rect(23, 20, 3, 2, [212, 175, 55, 255]); // relógio dourado
+    // colar de coração sobre o decote
+    set(13, 15, [212, 175, 55, 255]); set(18, 15, [212, 175, 55, 255]);
+    rect(14, 16, 4, 2, [220, 60, 80, 255]); set(15, 18, [220, 60, 80, 255]); set(16, 18, [220, 60, 80, 255]);
+    // jeans e tênis brancos
+    rect(11, 23, 4, 6, [47, 95, 178, 255]); rect(17, 23, 4, 6, [40, 80, 150, 255]);
+    rect(10, 29, 6, 2, [255, 255, 255, 255]); rect(16, 29, 6, 2, [240, 242, 245, 255]);
+  }
   // inicial no peito (identificação), contraste com a camisa
-  const glyph = FONT[INITIAL[c.id]];
+  const glyph = (c.id === 'kaique' || c.id === 'ella') ? null : FONT[INITIAL[c.id]];
   const ink = (rgb(c.shirt)[0] + rgb(c.shirt)[1] + rgb(c.shirt)[2]) > 330 ? dark : [255, 255, 255, 255];
   if (glyph && acc !== 'gravata' && acc !== 'coracao') {
     glyph.forEach((row, j) => [...row].forEach((bit, i) => { if (bit === '1') set(14 + i, 16 + j, ink); }));
@@ -205,7 +254,7 @@ export function charactersSheetPng() {
 
 // Personagem do Kaique (dono): camiseta branca, jeans azul, tênis branco,
 // cabelo curto e barba — mesmo visual do avatar dele no Ella Office.
-export const KAIQUE = { id: 'kaique', skin: '#c68863', hair: '#241a12', shirt: '#ffffff', pants: '#2f5fb2', shoes: '#ffffff', hairStyle: 'curto', accessory: 'barba', look: 'cabelo curto, barba, camiseta branca, jeans azul e tênis branco' };
+export const KAIQUE = { id: 'kaique', skin: '#d9a06b', hair: '#17120e', shirt: '#ffffff', pants: '#264e8a', shoes: '#ffffff', hairStyle: 'curto', accessory: 'barba', look: 'cabelo curto preto com fade, sobrancelhas grossas, barba desenhada, sorriso, camiseta branca lisa, jeans azul escuro e tênis branco' };
 
 // Folha Woka do Kaique (96x128 = 3 quadros x 4 direções de 32x32),
 // formato de personagem do WorkAdventure, gerada no build.
