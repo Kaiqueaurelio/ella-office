@@ -3430,6 +3430,192 @@ function startLiveMeeting(text) {
   return meeting;
 }
 
+
+/* ===== Gravação e transcrição de reunião com pessoas reais =====
+   Grátis e no aparelho: MediaRecorder grava seu microfone + o áudio de
+   quem está perto por proximidade (e a tela/câmera se estiverem ligadas);
+   o arquivo baixa no seu aparelho, sem consumir cota de armazenamento.
+   Transcrição pelo reconhecimento de fala do navegador (pt-BR) quando
+   ele suporta — Chrome costuma suportar, outros podem não suportar, e a
+   qualidade varia. Nada é gravado sem você apertar o botão. */
+const meetingRecorder = {
+  rec: null, chunks: [], meetingId: null, startedAt: 0, recognition: null,
+  ownMic: null, audioCtx: null, downloadUrl: null, fileName: '', interim: '',
+};
+
+function recorderSupported() {
+  return Boolean(window.MediaRecorder && navigator.mediaDevices
+    && navigator.mediaDevices.getUserMedia);
+}
+function transcriptionSupported() {
+  return Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+}
+
+async function startMeetingRecording(meeting) {
+  if (meetingRecorder.rec) return;
+  if (!recorderSupported()) {
+    toast('Este navegador não suporta gravação (MediaRecorder/microfone). Tente no Chrome do computador ou celular.', 'warn');
+    return;
+  }
+  let localStream = voice.on ? voice.stream : null;
+  try {
+    if (!localStream) {
+      localStream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true },
+      });
+      meetingRecorder.ownMic = localStream;
+    }
+  } catch {
+    toast('Microfone não liberado. Permita o microfone no navegador para gravar.', 'warn');
+    return;
+  }
+  const tracks = [];
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    meetingRecorder.audioCtx = ctx;
+    const dest = ctx.createMediaStreamDestination();
+    ctx.createMediaStreamSource(localStream).connect(dest);
+    for (const peer of voice.peers.values()) {
+      const remote = peer.remoteStream || (peer.audioEl && peer.audioEl.srcObject);
+      if (remote && remote.getAudioTracks().length) {
+        try { ctx.createMediaStreamSource(remote).connect(dest); } catch { /* segue sem esse áudio */ }
+      }
+    }
+    tracks.push(...dest.stream.getAudioTracks());
+  } catch {
+    tracks.push(...localStream.getAudioTracks());
+  }
+  const videoStream = voice.screenStream || voice.cameraStream;
+  if (videoStream) tracks.push(...videoStream.getVideoTracks());
+  const mime = ['video/webm;codecs=vp9,opus', 'video/webm', 'audio/webm;codecs=opus', 'audio/webm', 'audio/mp4']
+    .find((m) => { try { return MediaRecorder.isTypeSupported(m); } catch { return false; } });
+  let rec;
+  try {
+    rec = new MediaRecorder(new MediaStream(tracks), mime ? { mimeType: mime } : undefined);
+  } catch {
+    toast('Não consegui iniciar a gravação neste navegador.', 'warn');
+    return;
+  }
+  meetingRecorder.rec = rec;
+  meetingRecorder.chunks = [];
+  meetingRecorder.meetingId = meeting.id;
+  meetingRecorder.startedAt = Date.now();
+  meetingRecorder.interim = '';
+  rec.ondataavailable = (e) => { if (e.data && e.data.size) meetingRecorder.chunks.push(e.data); };
+  rec.onstop = () => finishMeetingRecording(meeting);
+  rec.start(1000);
+  startMeetingTranscription(meeting);
+  toast(transcriptionSupported()
+    ? '🔴 Gravando e transcrevendo. Aperte parar para baixar o arquivo.'
+    : '🔴 Gravando. Este navegador não transcreve fala — a transcrição fica indisponível aqui.');
+  if (currentPanel && currentPanel.kind === 'meetings') openMeetingsPanel();
+}
+
+function startMeetingTranscription(meeting) {
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Recognition) return;
+  const recognition = new Recognition();
+  recognition.lang = 'pt-BR';
+  recognition.continuous = true;
+  recognition.interimResults = true;
+  recognition.onresult = (event) => {
+    let interim = '';
+    for (let i = event.resultIndex; i < event.results.length; i += 1) {
+      const result = event.results[i];
+      const text = result[0].transcript.trim();
+      if (!text) continue;
+      if (result.isFinal) {
+        meeting.transcript = [...(meeting.transcript || []), {
+          name: 'Kaique (transcrição)', text, at: new Date().toISOString(),
+        }].slice(-300);
+        saveMeetingsLocal();
+        syncMeeting(meeting, { quiet: true });
+      } else interim += text;
+    }
+    meetingRecorder.interim = interim;
+    const el = $('#meeting-transcript-live');
+    if (el) {
+      el.innerHTML = `${(meeting.transcript || []).map((t) => `<div class="chat-msg"><small>${esc(t.name)}</small>${esc(t.text)}</div>`).join('')}
+        ${interim ? `<div class="chat-msg"><small>ouvindo…</small>${esc(interim)}</div>` : ''}`;
+      el.scrollTop = el.scrollHeight;
+    }
+  };
+  recognition.onerror = () => { /* gravação continua; transcrição tenta religar no onend */ };
+  recognition.onend = () => {
+    if (meetingRecorder.rec && meetingRecorder.recognition === recognition) {
+      try { recognition.start(); } catch { /* navegador encerrou de vez */ }
+    }
+  };
+  meetingRecorder.recognition = recognition;
+  try { recognition.start(); } catch { meetingRecorder.recognition = null; }
+}
+
+function stopMeetingRecording() {
+  if (meetingRecorder.recognition) {
+    const recognition = meetingRecorder.recognition;
+    meetingRecorder.recognition = null;
+    try { recognition.stop(); } catch { /* já parado */ }
+  }
+  if (meetingRecorder.rec && meetingRecorder.rec.state !== 'inactive') {
+    meetingRecorder.rec.stop();
+  }
+}
+
+function finishMeetingRecording(meeting) {
+  const mimeType = (meetingRecorder.rec && meetingRecorder.rec.mimeType) || 'audio/webm';
+  const blob = new Blob(meetingRecorder.chunks, { type: mimeType });
+  const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
+  const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+  meetingRecorder.fileName = `reuniao-ella-office-${stamp}.${ext}`;
+  if (meetingRecorder.downloadUrl) URL.revokeObjectURL(meetingRecorder.downloadUrl);
+  meetingRecorder.downloadUrl = URL.createObjectURL(blob);
+  meeting.recording = {
+    fileName: meetingRecorder.fileName,
+    mimeType,
+    durationSec: Math.round((Date.now() - meetingRecorder.startedAt) / 1000),
+    sizeBytes: blob.size,
+    recordedAt: new Date().toISOString(),
+    note: 'Arquivo baixado no aparelho de quem gravou; transcrição salva nesta reunião.',
+  };
+  meetingRecorder.rec = null;
+  meetingRecorder.chunks = [];
+  if (meetingRecorder.ownMic) {
+    meetingRecorder.ownMic.getTracks().forEach((t) => t.stop());
+    meetingRecorder.ownMic = null;
+  }
+  if (meetingRecorder.audioCtx) {
+    meetingRecorder.audioCtx.close().catch(() => {});
+    meetingRecorder.audioCtx = null;
+  }
+  saveMeetingsLocal();
+  syncMeeting(meeting, { quiet: true });
+  toast('Gravação pronta para baixar no painel da reunião.');
+  if (currentPanel && currentPanel.kind === 'meetings') openMeetingsPanel();
+}
+
+function recorderHtml(meeting) {
+  const recording = meetingRecorder.rec && meetingRecorder.meetingId === meeting.id;
+  const transcript = meeting.transcript || [];
+  return `
+    <h3>Gravação e transcrição (pessoas reais)</h3>
+    <p class="muted">Grava seu microfone e o áudio de quem estiver perto por proximidade${voice.screenStream || voice.cameraStream ? ', com a tela/câmera ligada' : ''}. O arquivo baixa no seu aparelho, sem custo. ${transcriptionSupported()
+      ? 'A transcrição usa o reconhecimento de fala deste navegador (pt-BR); a qualidade varia e ela ouve principalmente a sua voz.'
+      : 'Este navegador não suporta transcrição de fala — a gravação funciona, a transcrição não. No Chrome ela costuma funcionar.'}</p>
+    <div class="row-actions" style="margin-top:0">
+      ${recording
+        ? '<button id="meeting-record-stop" class="btn btn-primary" type="button">⏹ Parar gravação</button>'
+        : '<button id="meeting-record-start" class="btn" type="button">⏺ Gravar reunião</button>'}
+      ${meetingRecorder.downloadUrl && meeting.recording
+        ? `<a class="btn" href="${meetingRecorder.downloadUrl}" download="${esc(meetingRecorder.fileName)}">⬇ Baixar gravação (${esc(meeting.recording.fileName)})</a>` : ''}
+    </div>
+    ${meeting.recording ? `<p class="muted">Última gravação: ${esc(meeting.recording.fileName)} · ${Math.round(Number(meeting.recording.durationSec) || 0)}s · ${Math.round((Number(meeting.recording.sizeBytes) || 0) / 1024)} KB. O arquivo fica no aparelho de quem gravou.</p>` : ''}
+    <div class="chat-list meeting-chat" id="meeting-transcript-live">
+      ${transcript.length ? transcript.map((t, i) => `<div class="chat-msg"><small>${esc(t.name)}</small>${esc(t.text)}
+        <div class="actions"><button class="btn btn-small" type="button" data-transcript-decision="${i}">Virar decisão</button></div></div>`).join('')
+        : '<p class="muted">Sem transcrição ainda. Aperte Gravar reunião e fale.</p>'}
+    </div>`;
+}
+
 function openMeetingsPanel() {
   currentPanel = { kind: 'meetings' };
   const active = state.meetings.find((m) => m.id === state.activeMeetingId);
@@ -3473,6 +3659,8 @@ function openMeetingsPanel() {
         </div>
         ${m.agenda ? `<p class="muted">${esc(m.agenda)}</p>` : ''}
         ${(m.messages || []).length ? `<p><strong>Conversa (${m.messages.length} falas):</strong></p><div class="chat-list meeting-chat">${m.messages.map((msg) => `<div class="chat-msg ${msg.agentId === 'kaique' ? 'mine' : ''}"><small>${esc(msg.name || msg.agentId)}</small>${esc(msg.text)}</div>`).join('')}</div>` : ''}
+        ${(m.transcript || []).length ? `<p><strong>Transcrição (${m.transcript.length} falas):</strong></p><div class="chat-list meeting-chat">${m.transcript.map((t) => `<div class="chat-msg"><small>${esc(t.name)}</small>${esc(t.text)}</div>`).join('')}</div>` : ''}
+        ${m.recording ? `<p class="muted">Gravação: ${esc(m.recording.fileName)} · ${Math.round(Number(m.recording.durationSec) || 0)}s (arquivo no aparelho de quem gravou).</p>` : ''}
         ${(m.decisions || []).length ? `<p><strong>Decisões e tarefas:</strong></p><ul>${m.decisions.map((d) => `<li>${esc(typeof d === 'string' ? d : d.text)}${d && d.taskId ? ` — <strong>tarefa #${esc(d.taskId)}</strong>` : ''}</li>`).join('')}</ul>` : ''}
         ${m.status === 'agendada' ? `<div class="actions"><button class="btn btn-primary btn-small" data-start-meeting="${esc(m.id)}">Iniciar agora</button></div>` : ''}
       </article>`).join('')
@@ -3578,6 +3766,7 @@ function activeMeetingHtml(meeting) {
       </div>
       <p class="muted" id="meeting-live-status"></p>
     </form>
+    ${recorderHtml(meeting)}
     <h3>Decisões e tarefas criadas</h3>
     ${(meeting.decisions || []).length ? meeting.decisions.map((d, i) => {
       const decision = typeof d === 'string' ? { text: d } : d;
@@ -3683,6 +3872,23 @@ function bindActiveMeeting(meeting) {
       openMeetingsPanel();
     });
   });
+  const recStart = $('#meeting-record-start');
+  if (recStart) recStart.addEventListener('click', () => startMeetingRecording(meeting));
+  const recStop = $('#meeting-record-stop');
+  if (recStop) recStop.addEventListener('click', () => stopMeetingRecording());
+  $('#panel-body').querySelectorAll('[data-transcript-decision]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const line = (meeting.transcript || [])[Number(btn.dataset.transcriptDecision)];
+      if (!line) return;
+      meeting.decisions = [...(meeting.decisions || []), {
+        text: line.text, agentId: 'ella', taskId: null, taskTitle: line.text,
+      }];
+      saveMeetingsLocal();
+      await syncMeeting(meeting, { quiet: true });
+      toast('Fala virou decisão. Agora é só apertar “Virar tarefa agora” nela.');
+      openMeetingsPanel();
+    });
+  });
   const endBtn = $('#end-meeting');
   if (endBtn) endBtn.addEventListener('click', () => endMeeting(meeting.id));
 }
@@ -3707,6 +3913,7 @@ function startMeeting(meetingId) {
 function endMeeting(meetingId) {
   const meeting = state.meetings.find((m) => m.id === meetingId);
   if (!meeting) return;
+  if (meetingRecorder.rec && meetingRecorder.meetingId === meeting.id) stopMeetingRecording();
   meeting.status = 'concluida';
   meeting.endedAt = new Date().toISOString();
   state.activeMeetingId = null;
@@ -3877,14 +4084,21 @@ async function openObjectsPanel(section = 'quadro') {
   if (section === 'quadro') {
     body += boards.whiteboard.private
       ? '<p class="muted">O quadro está ligado a uma reunião em andamento e é privado para os participantes.</p>'
-      : `<p class="muted">Quadro da sala de reunião${boards.whiteboard.meetingId ? ' (ligado à reunião ativa)' : ''}. ${owner ? 'Desenhe, escreva e salve.' : 'Você pode ver o que foi registrado.'}</p>
+      : `<p class="muted">Quadro colaborativo da sala de reunião${boards.whiteboard.meetingId ? ' (ligado à reunião ativa)' : ''}. Todo mundo presente desenha junto, em tempo real — cada traço entra com o nome de quem desenhou.</p>
         <canvas id="whiteboard" class="whiteboard" width="520" height="300"></canvas>
+        <div class="row-actions wb-tools">
+          <label>Cor <input id="wb-color" type="color" value="${owner ? '#16233c' : '#2e8b6e'}"></label>
+          <label>Traço <input id="wb-width" type="range" min="1" max="10" value="3"></label>
+          <span class="muted" id="wb-live">● ao vivo</span>
+        </div>
+        <p class="muted" id="wb-authors"></p>
         ${owner ? `<label for="wb-text">Anotação do quadro</label>
           <textarea id="wb-text" rows="3" maxlength="4000">${esc(boards.whiteboard.text)}</textarea>
           <div class="actions">
-            <button class="btn" id="wb-clear" type="button">Apagar desenho</button>
-            <button class="btn btn-primary" id="wb-save" type="button">Salvar quadro</button>
-          </div>` : `<p>${esc(boards.whiteboard.text) || '<span class="muted">Sem anotação.</span>'}</p>`}`;
+            <button class="btn" id="wb-clear" type="button">Apagar desenho de todo mundo</button>
+            <button class="btn btn-primary" id="wb-save" type="button">Salvar anotação</button>
+          </div>` : `<p>${esc(boards.whiteboard.text) || '<span class="muted">Sem anotação do Kaique.</span>'}</p>
+          <p class="muted">Você desenha junto; anotação e apagar o quadro são do Kaique.</p>`}`;
   } else if (section === 'mural') {
     body += owner
       ? `<label for="notices-text">Avisos do escritório</label>
@@ -3939,30 +4153,104 @@ async function openObjectsPanel(section = 'quadro') {
   if (wb) {
     const wctx = wb.getContext('2d');
     let strokes = structuredClone(boards.whiteboard.strokes || []);
+    let rev = Number(boards.whiteboard.rev) || 0;
     const redraw = () => {
       wctx.fillStyle = '#fff'; wctx.fillRect(0, 0, wb.width, wb.height);
-      wctx.lineWidth = 3; wctx.lineCap = 'round';
+      wctx.lineCap = 'round'; wctx.lineJoin = 'round';
       for (const stroke of strokes) {
-        wctx.strokeStyle = stroke.color; wctx.beginPath();
-        stroke.points.forEach(([x, y], i) => {
+        wctx.strokeStyle = stroke.color || '#16233c';
+        wctx.lineWidth = Number(stroke.width) || 3;
+        wctx.beginPath();
+        (stroke.points || []).forEach(([x, y], i) => {
           const px = x * wb.width; const py = y * wb.height;
           if (i === 0) wctx.moveTo(px, py); else wctx.lineTo(px, py);
         });
         wctx.stroke();
       }
+      const authorsEl = $('#wb-authors');
+      if (authorsEl) {
+        const authors = [...new Set(strokes.map((st) => st.author).filter(Boolean))];
+        authorsEl.textContent = authors.length
+          ? `Desenharam aqui: ${authors.join(', ')} · ${strokes.length} traço(s)`
+          : 'Ninguém desenhou ainda. Comece você.';
+      }
     };
     redraw();
-    if (owner) {
-      let drawing = null;
-      const point = (e) => {
-        const rect = wb.getBoundingClientRect();
-        return [(e.clientX - rect.left) / rect.width, (e.clientY - rect.top) / rect.height];
+    let drawing = null;
+    const point = (e) => {
+      const rect = wb.getBoundingClientRect();
+      return [
+        Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)),
+        Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height)),
+      ];
+    };
+    wb.addEventListener('pointerdown', (e) => {
+      drawing = {
+        id: `stroke-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        color: ($('#wb-color') && $('#wb-color').value) || '#16233c',
+        width: Number(($('#wb-width') && $('#wb-width').value) || 3),
+        author: owner ? 'Kaique' : (state.myName || 'Convidado'),
+        points: [point(e)],
       };
-      wb.addEventListener('pointerdown', (e) => { drawing = { color: '#16233c', points: [point(e)] }; strokes.push(drawing); wb.setPointerCapture(e.pointerId); });
-      wb.addEventListener('pointermove', (e) => { if (drawing) { drawing.points.push(point(e)); redraw(); } });
-      wb.addEventListener('pointerup', () => { drawing = null; });
-      $('#wb-clear').addEventListener('click', () => { strokes = []; redraw(); });
-      $('#wb-save').addEventListener('click', async () => {
+      strokes.push(drawing);
+      try { wb.setPointerCapture(e.pointerId); } catch { /* toque simples */ }
+    });
+    wb.addEventListener('pointermove', (e) => {
+      if (!drawing) return;
+      drawing.points.push(point(e));
+      redraw();
+    });
+    const finishStroke = async () => {
+      if (!drawing) return;
+      const stroke = drawing;
+      drawing = null;
+      if (stroke.points.length < 2) { strokes = strokes.filter((st) => st !== stroke); redraw(); return; }
+      const res = await api('/api/boards', {
+        method: 'POST', body: JSON.stringify({ whiteboardStroke: stroke }),
+      });
+      const liveEl = $('#wb-live');
+      if (res.ok) {
+        rev = Number(res.data.rev) || rev;
+        if (liveEl) liveEl.textContent = '● ao vivo — traço salvo';
+      } else if (liveEl) {
+        liveEl.textContent = '● sem salvar agora — tente de novo';
+        toast((res.data && res.data.message) || 'Não consegui salvar o traço.', 'warn');
+      }
+    };
+    wb.addEventListener('pointerup', finishStroke);
+    wb.addEventListener('pointercancel', finishStroke);
+    // Sincronização ao vivo: busca traços novos a cada 1,5s enquanto o
+    // quadro estiver aberto e junta sem apagar o que está desenhando.
+    const poll = setInterval(async () => {
+      if (!document.body.contains(wb) || !currentPanel
+        || currentPanel.kind !== 'objects' || currentPanel.section !== 'quadro') {
+        clearInterval(poll);
+        return;
+      }
+      const fresh = await loadBoards();
+      if (!fresh || !fresh.whiteboard || fresh.whiteboard.private) return;
+      const freshRev = Number(fresh.whiteboard.rev) || 0;
+      if (freshRev === rev && !drawing) return;
+      const mine = drawing;
+      const byId = new Map((fresh.whiteboard.strokes || []).map((st) => [st.id, st]));
+      if (mine && !byId.has(mine.id)) byId.set(mine.id, mine);
+      strokes = [...byId.values()];
+      rev = freshRev;
+      redraw();
+      const liveEl = $('#wb-live');
+      if (liveEl) liveEl.textContent = '● ao vivo';
+    }, 1500);
+    if (owner) {
+      const clearBtn = $('#wb-clear');
+      if (clearBtn) clearBtn.addEventListener('click', async () => {
+        strokes = []; redraw();
+        await saveBoards({ whiteboard: {
+          text: $('#wb-text').value, strokes: [],
+          meetingId: state.activeMeetingId || null,
+        } });
+      });
+      const saveBtn = $('#wb-save');
+      if (saveBtn) saveBtn.addEventListener('click', async () => {
         await saveBoards({ whiteboard: {
           text: $('#wb-text').value, strokes,
           meetingId: state.activeMeetingId || null,
@@ -4412,7 +4700,7 @@ function createVoicePeer(id) {
   const pc = new RTCPeerConnection({
     iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
   });
-  const peer = { pc, audioEl: null, videoTile: null, speaking: false, pendingIce: [] };
+  const peer = { pc, audioEl: null, videoTile: null, speaking: false, pendingIce: [], remoteStream: null };
   for (const track of voice.stream.getTracks()) pc.addTrack(track, voice.stream);
   for (const stream of [voice.cameraStream, voice.screenStream]) {
     if (stream) for (const track of stream.getTracks()) pc.addTrack(track, stream);
@@ -4431,6 +4719,7 @@ function createVoicePeer(id) {
       });
       return;
     }
+    peer.remoteStream = e.streams[0];
     const audioEl = document.createElement('audio');
     audioEl.autoplay = true;
     audioEl.srcObject = e.streams[0];

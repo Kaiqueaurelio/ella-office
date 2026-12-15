@@ -263,10 +263,24 @@ combinadas e compromissos.
 - **Chat** persistente em `data/chat.json` no repositório privado.
   Mensagem para um agente continua virando tarefa real na fila da Ella,
   sem resposta simulada.
-- **Objetos clicáveis**: quadro branco desenhável da sala de reunião
-  (privado durante reunião ativa), mural de avisos, agenda do dia vinda
+- **Objetos clicáveis**: quadro branco **colaborativo em tempo real** da
+  sala de reunião — dono e convidado desenham juntos, traço a traço com
+  autor, cor e espessura, sincronização por polling curto e persistência
+  (privado durante reunião ativa; anotação e apagar são do dono) —, mural
+  de avisos, agenda do dia vinda
   de reuniões/tarefas reais, TV de posts programados editável e atalhos
   (Instagram, WhatsApp, catálogo). Estado em `data/boards.json`.
+- **Câmera, tela e avisos**: botões 📷 Câmera e 🖥️ Tela na mesma conexão
+  WebRTC da voz por proximidade (permissão explícita, nada gravado; sem
+  TURN, rede muito fechada pode não conectar) e 🔔 Avisos com a
+  Notification API do navegador (opt-in, sem servidor de push).
+- **Gravação e transcrição de reunião**: na reunião ativa, ⏺ Gravar
+  reunião mistura seu microfone + áudio de quem está perto (e tela/câmera
+  se ligadas) com MediaRecorder e baixa o arquivo no seu aparelho, sem
+  custo de armazenamento. A transcrição usa o reconhecimento de fala do
+  navegador em pt-BR quando ele suporta (qualidade varia; ouve
+  principalmente quem grava), fica salva na reunião e cada fala pode
+  virar decisão e depois tarefa real.
 - **PWA**: instalável no celular (manifest + service worker só do app
   shell; `/api` nunca entra em cache).
 - **Estúdio Podka**: junto da Diretoria, com mesa de podcast, dois

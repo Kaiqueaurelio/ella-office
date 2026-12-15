@@ -48,8 +48,27 @@ function sanitizeMeeting(input) {
     : [];
   const status = ['agendada', 'em_andamento', 'concluida'].includes(input.status)
     ? input.status : 'agendada';
+  // Transcrição da reunião com pessoas reais (reconhecimento do
+  // navegador de quem gravou) e metadados da gravação local. O arquivo
+  // de áudio/vídeo fica no aparelho de quem gravou (download), para não
+  // consumir a cota gratuita do Blob; aqui só o registro.
+  const transcript = Array.isArray(input.transcript)
+    ? input.transcript.map((t) => ({
+      name: cleanString(t && t.name, 80) || 'Kaique',
+      text: cleanString(t && t.text, 1200),
+      at: cleanString(t && t.at, 40) || new Date().toISOString(),
+    })).filter((t) => t.text).slice(-300)
+    : [];
+  const recording = input.recording && typeof input.recording === 'object' ? {
+    fileName: cleanString(input.recording.fileName, 160),
+    mimeType: cleanString(input.recording.mimeType, 80),
+    durationSec: Math.max(0, Math.min(86400, Number(input.recording.durationSec) || 0)),
+    sizeBytes: Math.max(0, Number(input.recording.sizeBytes) || 0),
+    recordedAt: cleanString(input.recording.recordedAt, 40) || null,
+    note: cleanString(input.recording.note, 300),
+  } : null;
   return {
-    id, title, agenda, participants, decisions, messages, status,
+    id, title, agenda, participants, decisions, messages, transcript, recording, status,
     createdAt: cleanString(input.createdAt, 40) || new Date().toISOString(),
     startedAt: cleanString(input.startedAt, 40) || null,
     endedAt: cleanString(input.endedAt, 40) || null,
@@ -73,7 +92,7 @@ export default async function handler(req, res) {
       // Sala privada: convidado fora da reunião não vê pauta nem decisões.
       const visible = session.role === 'owner' ? meetings : meetings.map((m) => ({
         id: m.id, title: 'Reunião em andamento', status: m.status,
-        participants: m.participants, decisions: [], messages: [], agenda: '',
+        participants: m.participants, decisions: [], messages: [], transcript: [], recording: null, agenda: '',
       }));
       return sendJson(res, 200, { meetings: visible, configPending: !persisted });
     }
