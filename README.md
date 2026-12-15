@@ -423,3 +423,19 @@ directing 31 agents) and stays private while it holds the real task
 queue. See the checklist above before open-sourcing an instance, and
 `CONTRIBUTING.md` to run it locally (`npm run dev`, Node 18+).
 License: MIT.
+
+## Ella Office no WorkAdventure (sala de visita)
+
+Mapa Tiled em `workadventure/` (32 agentes representados, departamentos,
+sala de reunião), servido pelo próprio site com CORS e aberto no
+WorkAdventure SaaS gratuito:
+https://play.workadventu.re/_/global/ella-office.vercel.app/workadventure/decode-ella-office.tmj
+
+O script do mapa lê o status real pela ponte pública sanitizada
+`GET /api/ella?wa=status` (sem token e sem dado privado) e delega com
+`POST /api/ella?wa=delegate`: sem código, a tarefa entra aguardando
+aprovação do Kaique; com `WORKADVENTURE_DELEGATE_CODE` configurado na
+Vercel e informado no chat (`delegar Diego: tarefa | código`), entra
+direta na fila. Monitoramento e histórico continuam neste painel.
+Limite do gratuito: até 10 pessoas simultâneas na sala; os agentes são
+representações (NPCs/marcadores), quem executa é a fila do Ella Office.

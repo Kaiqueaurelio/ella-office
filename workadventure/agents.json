@@ -1,0 +1,226 @@
+[
+ {
+  "id": "ella",
+  "name": "Ella Ribeiro",
+  "department": "Diretoria",
+  "x": 20,
+  "y": 5
+ },
+ {
+  "id": "bia",
+  "name": "Bia",
+  "department": "Atendimento e Vendas",
+  "x": 3,
+  "y": 17
+ },
+ {
+  "id": "rafa",
+  "name": "Rafa",
+  "department": "Atendimento e Vendas",
+  "x": 5,
+  "y": 17
+ },
+ {
+  "id": "camila",
+  "name": "Camila",
+  "department": "Atendimento e Vendas",
+  "x": 7,
+  "y": 17
+ },
+ {
+  "id": "diego",
+  "name": "Diego",
+  "department": "Atendimento e Vendas",
+  "x": 9,
+  "y": 17
+ },
+ {
+  "id": "paula",
+  "name": "Paula",
+  "department": "Atendimento e Vendas",
+  "x": 11,
+  "y": 17
+ },
+ {
+  "id": "igor",
+  "name": "Igor",
+  "department": "Atendimento e Vendas",
+  "x": 13,
+  "y": 17
+ },
+ {
+  "id": "leo",
+  "name": "Léo",
+  "department": "Marketing e Conteúdo",
+  "x": 17,
+  "y": 17
+ },
+ {
+  "id": "nina",
+  "name": "Nina",
+  "department": "Marketing e Conteúdo",
+  "x": 19,
+  "y": 17
+ },
+ {
+  "id": "gabi",
+  "name": "Gabi",
+  "department": "Marketing e Conteúdo",
+  "x": 21,
+  "y": 17
+ },
+ {
+  "id": "enzo",
+  "name": "Enzo",
+  "department": "Marketing e Conteúdo",
+  "x": 23,
+  "y": 17
+ },
+ {
+  "id": "julia",
+  "name": "Júlia",
+  "department": "Marketing e Conteúdo",
+  "x": 25,
+  "y": 17
+ },
+ {
+  "id": "caio",
+  "name": "Caio",
+  "department": "Marketing e Conteúdo",
+  "x": 27,
+  "y": 17
+ },
+ {
+  "id": "teo",
+  "name": "Téo",
+  "department": "Produção e Personalizados",
+  "x": 31,
+  "y": 17
+ },
+ {
+  "id": "maya",
+  "name": "Maya",
+  "department": "Produção e Personalizados",
+  "x": 33,
+  "y": 17
+ },
+ {
+  "id": "ruan",
+  "name": "Ruan",
+  "department": "Produção e Personalizados",
+  "x": 35,
+  "y": 17
+ },
+ {
+  "id": "alice",
+  "name": "Alice",
+  "department": "Produção e Personalizados",
+  "x": 37,
+  "y": 17
+ },
+ {
+  "id": "bruno",
+  "name": "Bruno",
+  "department": "Produção e Personalizados",
+  "x": 39,
+  "y": 17
+ },
+ {
+  "id": "sofia",
+  "name": "Sofia",
+  "department": "Produção e Personalizados",
+  "x": 41,
+  "y": 17
+ },
+ {
+  "id": "ivo",
+  "name": "Ivo",
+  "department": "Tecnologia e Projetos",
+  "x": 45,
+  "y": 17
+ },
+ {
+  "id": "sara",
+  "name": "Sara",
+  "department": "Tecnologia e Projetos",
+  "x": 47,
+  "y": 17
+ },
+ {
+  "id": "pedro",
+  "name": "Pedro",
+  "department": "Tecnologia e Projetos",
+  "x": 49,
+  "y": 17
+ },
+ {
+  "id": "larissa",
+  "name": "Larissa",
+  "department": "Tecnologia e Projetos",
+  "x": 51,
+  "y": 17
+ },
+ {
+  "id": "felipe",
+  "name": "Felipe",
+  "department": "Tecnologia e Projetos",
+  "x": 53,
+  "y": 17
+ },
+ {
+  "id": "marina",
+  "name": "Marina",
+  "department": "Tecnologia e Projetos",
+  "x": 55,
+  "y": 17
+ },
+ {
+  "id": "otto",
+  "name": "Otto",
+  "department": "Financeiro e Organização",
+  "x": 10,
+  "y": 24
+ },
+ {
+  "id": "lina",
+  "name": "Lina",
+  "department": "Financeiro e Organização",
+  "x": 12,
+  "y": 24
+ },
+ {
+  "id": "andre",
+  "name": "André",
+  "department": "Financeiro e Organização",
+  "x": 14,
+  "y": 24
+ },
+ {
+  "id": "beatriz",
+  "name": "Beatriz",
+  "department": "Financeiro e Organização",
+  "x": 16,
+  "y": 24
+ },
+ {
+  "id": "thiago",
+  "name": "Thiago",
+  "department": "Financeiro e Organização",
+  "x": 18,
+  "y": 24
+ },
+ {
+  "id": "renata",
+  "name": "Renata",
+  "department": "Financeiro e Organização",
+  "x": 20,
+  "y": 24
+ },
+ {
+  "id": "miguel",
+  "name": "Miguel Costa",
+  "department": "Estúdio Podka",
+  "x": 34,
+  "y": 7
+ }
+]

@@ -6,11 +6,11 @@
   "name": "ella-office",
   "private": true,
   "scripts": {
-    "build": "node scripts/check.mjs",
+    "build": "node scripts/check.mjs && node scripts/build-workadventure.mjs",
     "dev": "node scripts/dev-server.mjs",
     "hash": "node scripts/hash-password.mjs",
     "start": "node scripts/dev-server.mjs",
-    "test": "node scripts/check.mjs && node scripts/test-livekit.mjs && node scripts/test-desk-screen.mjs && node scripts/test-direct-chat.mjs && node scripts/test-view3d-order.mjs && node scripts/test-meeting-all.mjs && node scripts/test-voice-profiles.mjs"
+    "test": "node scripts/check.mjs && node scripts/test-livekit.mjs && node scripts/test-desk-screen.mjs && node scripts/test-direct-chat.mjs && node scripts/test-view3d-order.mjs && node scripts/test-meeting-all.mjs && node scripts/test-voice-profiles.mjs && node scripts/test-workadventure.mjs"
   },
   "type": "module",
   "version": "1.0.0",
