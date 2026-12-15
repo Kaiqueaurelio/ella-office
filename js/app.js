@@ -1,7 +1,7 @@
 // Ella Office — mapa 2D, agentes, tarefas e reuniões.
 // Sem dependências: canvas + fetch para as rotas /api.
 import { SEED_AGENTS, DEPARTMENTS } from './agents-seed.js';
-import { voiceProfileFor } from './voice-profiles.js';
+import { voiceProfileFor } from './voice-profiles.js?v=20261215e';
 
 /* ================= Constantes e estado ================= */
 
@@ -392,6 +392,9 @@ function meetingSeats() {
   seats.push({ x: (tx + 8) * TILE + 16, y: (ty + 1) * TILE + 4 });
   for (let i = 0; i < 7; i++) seats.push({ x: (tx + i) * TILE + 16, y: (ty - 2) * TILE + 4 });
   for (let i = 0; i < 7; i++) seats.push({ x: (tx + i) * TILE + 16, y: (ty + 4) * TILE + 4 });
+  // Fileiras extras: convocação geral reúne TODOS os 32 agentes na sala.
+  for (let i = 0; i < 7; i++) seats.push({ x: (tx + i) * TILE + 16, y: (ty - 3) * TILE + 4 });
+  for (let i = 0; i < 7; i++) seats.push({ x: (tx + i) * TILE + 16, y: (ty + 5) * TILE + 4 });
   return seats;
 }
 
@@ -540,7 +543,7 @@ async function hearAgentLive(agentId) {
     : agentLiveSpeech(agent);
   const voice = await speakAs(agentId, line, { force: true });
   toast(voice.spoke
-    ? `${agent.name.split(' ')[0]} falou o status real (${voiceSourceLabel(voice.source)}).`
+    ? `${agent.name.split(' ')[0]} falou o status real (${voiceSourceLabel(voice.source, voice.profile)}).`
     : 'Sem síntese de voz neste navegador.', voice.spoke ? '' : 'warn');
 }
 function openLivePanel(agentId = '') {
@@ -687,6 +690,7 @@ function sendAgentToWork(agent, task) {
   // Ella em reunião/gravação fica onde está; fora disso, tarefa dela
   // também a leva pra mesa dela, igual aos demais agentes.
   if (agent.id === 'ella' && (state.activeMeetingId || recordingTask())) return;
+  if (state.activeMeetingId) return; // em reunião, todos ficam na sala
   resting.delete(agent.id);
   const spot = workStation(agent, task);
   if (Math.hypot(agent.x - spot.x, agent.y - spot.y) > 24) {
@@ -786,6 +790,7 @@ const restSpots = () => {
 const resting = new Map(); // agentId -> {spot, until}
 let restTimer = 0;
 function syncRestVisuals(dt) {
+  if (state.activeMeetingId) return; // ninguém sai pra descansar na reunião
   restTimer -= dt;
   const spots = restSpots();
   for (const agent of state.agents) {
@@ -3011,7 +3016,7 @@ function openAgentPanel(agentId, keepScroll = false) {
     box.innerHTML = `<div class="notice info"><strong>${esc(agent.name.split(' ')[0])}:</strong> ${esc(reply)}
       <div class="row-actions" style="margin-top:8px">
         <button class="btn btn-small" id="talk-replay" type="button">🔁 Ouvir de novo</button>
-        <span class="muted">${esc(voiceSourceLabel(voice.source))}</span>
+        <span class="muted">${esc(voiceSourceLabel(voice.source, voice.profile))}</span>
       </div></div>`;
     $('#talk-replay').addEventListener('click', () => speakAs(replyAgentId, reply, { force: true }));
   });
@@ -3243,16 +3248,38 @@ function stopAgentVoice() {
   if (window.speechSynthesis) window.speechSynthesis.cancel();
   if (voiceAudioSource) { try { voiceAudioSource.stop(); } catch { /* já parou */ } voiceAudioSource = null; }
 }
-function speakWithBrowserVoice(agentId, text, profile) {
+/* Fallback do navegador mantendo a identidade do agente: espera a
+   lista de vozes carregar (antes a primeira fala podia sair na voz
+   padrão do sistema para todo mundo), prefere pt-BR, escolhe voz do
+   gênero certo quando o aparelho oferece e faz rodízio estável pelo
+   voiceSlot do perfil — nunca voices[0] para todos. Sem voz do gênero
+   no aparelho, o pitch bem espaçado do perfil segura a diferença. */
+async function browserPtVoices() {
+  const synth = window.speechSynthesis;
+  let voices = synth.getVoices().filter((v) => /^pt/i.test(v.lang));
+  if (!voices.length && typeof synth.addEventListener === 'function') {
+    await new Promise((resolve) => {
+      const timer = setTimeout(resolve, 800);
+      synth.addEventListener('voiceschanged', () => { clearTimeout(timer); resolve(); }, { once: true });
+    });
+    voices = synth.getVoices().filter((v) => /^pt/i.test(v.lang));
+  }
+  // pt-BR antes de pt-PT e ordem alfabética: mesma escolha a cada sessão.
+  return voices.sort((a, b) => {
+    const rank = (v) => (/^pt[-_]BR/i.test(v.lang) ? 0 : 1);
+    return rank(a) - rank(b) || a.name.localeCompare(b.name);
+  });
+}
+async function speakWithBrowserVoice(agentId, text, profile) {
   if (!window.speechSynthesis) return false;
   const utter = new SpeechSynthesisUtterance(text);
   utter.lang = 'pt-BR';
-  const voices = window.speechSynthesis.getVoices().filter((v) => /^pt/i.test(v.lang));
-  const femaleNames = /maria|francisca|luciana|camila|vitoria|vitória|fernanda|joana|ines|inês|female|feminina|woman/i;
-  const maleNames = /daniel|ricardo|felipe|antonio|antônio|joao|joão|male|masculina|man/i;
-  const pool = voices.filter((v) => (profile.gender === 'feminina' ? femaleNames : maleNames).test(v.name));
-  const seed = [...String(agentId)].reduce((acc, c) => acc + c.charCodeAt(0), 0);
-  utter.voice = (pool.length ? pool[seed % pool.length] : voices[0]) || null;
+  const voices = await browserPtVoices();
+  const femaleNames = /maria|francisca|luciana|camila|vitoria|vitória|fernanda|joana|raquel|ines|inês|leila|female|feminina|woman/i;
+  const maleNames = /daniel|ricardo|felipe|antonio|antônio|joao|joão|joaquim|duarte|male|masculina|man/i;
+  const genderPool = voices.filter((v) => (profile.gender === 'feminina' ? femaleNames : maleNames).test(v.name));
+  const pool = genderPool.length ? genderPool : voices;
+  utter.voice = (pool.length ? pool[profile.voiceSlot % pool.length] : null) || null;
   utter.pitch = profile.pitch;
   utter.rate = profile.rate;
   window.speechSynthesis.speak(utter);
@@ -3277,36 +3304,63 @@ async function playNvidiaVoice(agentId, text, profile) {
   const source = voiceAudioCtx.createBufferSource();
   source.buffer = buffer;
   source.playbackRate.value = profile.rate;
-  if (source.detune) source.detune.value = profile.detune;
-  source.connect(voiceAudioCtx.destination);
+  // playbackRate também muda o tom: compensa para o tom líquido ser
+  // exatamente o detune do perfil (antes rate e detune se cancelavam
+  // e vizinhos ficavam a poucos cents um do outro — voz igual).
+  if (source.detune) source.detune.value = profile.detune - 1200 * Math.log2(profile.rate);
+  // Timbre próprio do agente: EQ de 3 bandas (graves/presença/agudos)
+  // sobre a mesma voz-base Magpie, sem caricatura.
+  let node = source;
+  if (typeof voiceAudioCtx.createBiquadFilter === 'function' && Array.isArray(profile.eq)) {
+    const bands = [
+      ['lowshelf', 220, profile.eq[0]],
+      ['peaking', 2800, profile.eq[1]],
+      ['highshelf', 6500, profile.eq[2]],
+    ];
+    for (const [type, frequency, gain] of bands) {
+      const filter = voiceAudioCtx.createBiquadFilter();
+      filter.type = type;
+      filter.frequency.value = frequency;
+      if (type === 'peaking') filter.Q.value = 0.9;
+      filter.gain.value = gain;
+      node.connect(filter);
+      node = filter;
+    }
+  }
+  node.connect(voiceAudioCtx.destination);
   voiceAudioSource = source;
   source.start();
   return true;
 }
+let speakToken = 0;
 async function speakAs(agentId, text, { force = false } = {}) {
   const clean = String(text || '').trim();
   if (!clean) return { spoke: false, source: 'none', muted: voicesMuted };
-  lastSpoken = { agentId, text: clean, source: 'pending' };
+  const token = ++speakToken;
+  const profile = agentVoiceProfile(agentId);
+  lastSpoken = { agentId, text: clean, source: 'pending', profile };
   if (voicesMuted && !force) {
     lastSpoken.source = 'muted';
-    return { spoke: false, source: 'muted', muted: true };
+    return { spoke: false, source: 'muted', muted: true, profile };
   }
   stopAgentVoice();
-  const profile = agentVoiceProfile(agentId);
   try {
     if (await playNvidiaVoice(agentId, clean, profile)) {
+      if (token !== speakToken) return { spoke: false, source: 'superseded', profile };
       lastSpoken.source = 'nvidia';
       return { spoke: true, source: 'nvidia', profile };
     }
   } catch { /* fallback do navegador abaixo */ }
-  const spoke = speakWithBrowserVoice(agentId, clean, profile);
+  if (token !== speakToken) return { spoke: false, source: 'superseded', profile };
+  const spoke = await speakWithBrowserVoice(agentId, clean, profile);
   lastSpoken.source = spoke ? 'browser' : 'none';
   return { spoke, source: lastSpoken.source, profile };
 }
-function voiceSourceLabel(source) {
+function voiceSourceLabel(source, profile = null) {
+  const who = profile ? ` ${profile.speaker} ${profile.detune > 0 ? '+' : ''}${profile.detune} cents, ritmo ${profile.rate}` : '';
   return {
-    nvidia: 'voz NVIDIA Magpie',
-    browser: 'voz do navegador (perfil do agente)',
+    nvidia: `voz NVIDIA Magpie (${who.trim()})`,
+    browser: `voz do navegador (perfil do agente,${who})`,
     muted: 'vozes silenciadas',
     none: 'sem síntese de voz neste navegador',
   }[source] || '';
@@ -3774,7 +3828,7 @@ function openVoiceCommandPanel(autoListen = false) {
       <div class="row-actions" style="margin-top:8px">
         <button class="btn btn-small" id="voice-replay" type="button">🔁 Ouvir de novo</button>
         <button class="btn btn-small" id="voice-mute-toggle" type="button">${voicesMuted ? '🔊 Ligar vozes' : '🔇 Silenciar vozes'}</button>
-        <span class="muted">${esc(voiceSourceLabel(voice.source))}</span>
+        <span class="muted">${esc(voiceSourceLabel(voice.source, voice.profile))}</span>
       </div></div>`;
     $('#voice-replay').addEventListener('click', () => speakAs(agentId, reply, { force: true }));
     $('#voice-mute-toggle').addEventListener('click', (e) => {
@@ -4057,10 +4111,14 @@ const FRONT_AGENTS = {
 let meetingBusy = false;
 const meetingQueue = []; // Kaique pode falar no meio da rodada; entra na próxima
 
+function allAgentIds() {
+  // Convocação geral: TODOS os agentes na mesma sala de reunião,
+  // Ella presidindo na cabeceira.
+  const ids = state.agents.map((a) => a.id);
+  return ['ella', ...ids.filter((id) => id !== 'ella')];
+}
 function relevantMeetingParticipants(text) {
-  const front = detectFront(text, null);
-  const ids = ['ella', ...(FRONT_AGENTS[front.id] || FRONT_AGENTS.geral)];
-  return [...new Set(ids)].filter((id) => state.agents.some((a) => a.id === id));
+  return allAgentIds();
 }
 function meetingFront(meeting) {
   return detectFront(`${meeting.title} ${meeting.agenda || ''}`, null);
@@ -4088,7 +4146,8 @@ function localMeetingRound(meeting, text) {
   const front = meetingFront(meeting);
   const participants = (meeting.participants || [])
     .map((id) => state.agents.find((a) => a.id === id)).filter(Boolean);
-  const others = participants.filter((a) => a.id !== 'ella').slice(0, 3);
+  const frontIds = FRONT_AGENTS[front.id] || FRONT_AGENTS.geral;
+  const others = frontIds.map((id) => participants.find((a) => a.id === id)).filter(Boolean).slice(0, 3);
   const norm = (v) => v.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const lower = norm(text);
   const named = others.find((a) => lower.includes(norm(a.name.split(' ')[0])));
@@ -4127,7 +4186,8 @@ function localMeetingRound(meeting, text) {
 }
 async function askMeetingBrain(meeting, text) {
   const front = meetingFront(meeting);
-  const agents = (meeting.participants || [])
+  const speakerIds = ['ella', ...(FRONT_AGENTS[front.id] || FRONT_AGENTS.geral)];
+  const agents = speakerIds
     .map((id) => state.agents.find((a) => a.id === id)).filter(Boolean)
     .map((a) => ({
       id: a.id, name: a.name, department: a.department,
@@ -4252,12 +4312,12 @@ function startLiveMeeting(text) {
     .map((id) => state.agents.find((a) => a.id === id)?.name.split(' ')[0])
     .filter(Boolean).join(', ');
   appendMeetingMessage(meeting, 'ella', 'Ella Ribeiro',
-    `Reunião aberta, Kaique. Chamei ${names} pra mesa. ${pedido ? 'Já vou passar seu pedido pra todo mundo opinar.' : 'Me fala o pedido que a mesa dá ideias em tempo real.'}`,
+    `Reunião aberta, Kaique. Convoquei todos os ${meeting.participants.length} agentes pra mesma sala. ${pedido ? 'Já vou passar seu pedido pra todo mundo opinar.' : 'Me fala o pedido que a mesa dá ideias em tempo real.'}`,
     'sistema');
   saveMeetingsLocal();
   syncMeeting(meeting, { quiet: true });
   openMeetingsPanel();
-  speakAs('ella', `Reunião aberta, Kaique. Chamei a mesa da frente ${front.label}. Pode falar que a gente dá ideia em tempo real.`);
+  speakAs('ella', `Reunião aberta, Kaique. Todos os agentes convocados pra sala de reunião. Pode falar que a gente dá ideia em tempo real.`);
   if (pedido) sendMeetingMessage(meeting, pedido);
   return meeting;
 }
@@ -4456,7 +4516,7 @@ function openMeetingsPanel() {
     ${configPendingNotice()}
     ${active ? activeMeetingHtml(active) : `
       <h3>Reunião ao vivo com a Ella</h3>
-      <p class="muted">Escreve ou fala o pedido. A Ella preside, chama os agentes da frente pra mesa e todo mundo dá ideia em tempo real, por voz. O que ficar combinado vira tarefa de verdade.</p>
+      <p class="muted">Escreve ou fala o pedido. A Ella preside e convoca TODOS os agentes pra mesma sala de reunião; a mesa dá ideia em tempo real, por voz, cada um com a sua voz. O que ficar combinado vira tarefa de verdade.</p>
       <form id="live-meeting-form">
         <label for="live-meeting-text">Seu pedido</label>
         <textarea id="live-meeting-text" rows="3" maxlength="1200" placeholder="Ex.: vai fazer um post novo do Instagram e preparar as legendas da semana"></textarea>
@@ -4467,7 +4527,7 @@ function openMeetingsPanel() {
         <p class="muted" id="live-meeting-status"></p>
       </form>
       <h3>Nova reunião na Diretoria</h3>
-      <p class="muted">A Ella preside, na cabeceira da mesa. Quem você marcar caminha até a Diretoria e senta ao redor da mesa.</p>
+      <p class="muted">A Ella preside, na cabeceira da mesa, e TODOS os agentes são convocados pra mesma sala de reunião, sentados ao redor da mesa.</p>
       <form id="meeting-form">
         <label for="meeting-title">Título</label>
         <input id="meeting-title" type="text" required maxlength="200" placeholder="Ex.: Planejamento da semana">
@@ -4575,7 +4635,7 @@ function activeMeetingHtml(meeting) {
   return `
     <h3>🔴 Reunião ao vivo: ${esc(meeting.title)}</h3>
     ${meeting.agenda ? `<p><strong>Pedido/pauta:</strong> ${esc(meeting.agenda)}</p>` : ''}
-    <p class="muted">Na mesa com a Ella presidindo: ${names.map((a) => esc(a.name)).join(', ')}. Fala ou escreve, pede opinião de alguém pelo nome (“Léo, o que você acha?”) e a mesa responde em tempo real, por voz.</p>
+    <p class="muted">Todos na sala, Ella presidindo: ${names.map((a) => esc(a.name)).join(', ')}. Fala ou escreve, pede opinião de alguém pelo nome (“Léo, o que você acha?”) e a mesa responde em tempo real, por voz.</p>
     <div class="row-actions" style="margin-top:0">
       <button id="goto-meeting" class="btn btn-small" type="button">Ir até a Diretoria</button>
       <button id="meeting-voices" class="btn btn-small" type="button">${voicesMuted ? '🔊 Ligar vozes' : '🔇 Silenciar vozes'}</button>
@@ -4730,7 +4790,7 @@ function startMeeting(meetingId) {
   if (!meeting) return;
   meeting.status = 'em_andamento';
   meeting.startedAt = new Date().toISOString();
-  if (!meeting.participants.includes('ella')) meeting.participants.unshift('ella');
+  meeting.participants = allAgentIds(); // todos na mesma sala
   state.activeMeetingId = meeting.id;
   saveMeetingsLocal();
   syncMeeting(meeting, { quiet: true });
@@ -4738,7 +4798,7 @@ function startMeeting(meetingId) {
   seatMeetingParticipants(meeting);
   $('#kaique-status').value = 'em_reuniao';
   writeLocal(LS.status, 'em_reuniao');
-  toast(`Reunião "${meeting.title}" começou: todo mundo a caminho da Diretoria.`);
+  toast(`Reunião "${meeting.title}" começou: os ${meeting.participants.length} agentes a caminho da sala de reunião.`);
   openMeetingsPanel();
 }
 

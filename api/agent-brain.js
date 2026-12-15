@@ -4,7 +4,7 @@
 // endpoint responde configured:false e o cliente usa o fallback local
 // honesto baseado em status real, sem fingir pensamento de IA.
 import { requireOwner, readBody, sendJson, cleanString } from './_auth.js';
-import { voiceProfileFor, nvidiaVoiceName } from '../js/voice-profiles.js';
+import { voiceProfileFor, nvidiaVoiceName, voiceProfileSummary } from '../js/voice-profiles.js';
 
 const NVIDIA_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
 
@@ -17,13 +17,14 @@ async function handleAgentVoice(res, body) {
   const agentId = cleanString(body.agentId, 60) || 'ella';
   const text = cleanString(body.text, 700);
   if (!text) return sendJson(res, 400, { error: 'Texto vazio.' });
+  const profile = voiceProfileFor(agentId);
+  const voice = voiceProfileSummary(agentId, profile);
   const fallback = (configured, message) => sendJson(res, 200, {
-    configured, source: 'browser-fallback', message,
+    configured, source: 'browser-fallback', message, voice,
   });
   const apiKey = process.env.NVIDIA_API_KEY;
   if (!apiKey) return fallback(false, 'Chave NVIDIA ainda não configurada; usando a voz do navegador.');
 
-  const profile = voiceProfileFor(agentId);
   const functionId = process.env.NVIDIA_TTS_FUNCTION_ID || '877104f7-e885-42b9-8de8-f6e4c6303969';
   const ttsUrl = process.env.NVIDIA_TTS_URL
     || `https://${functionId}.invocation.api.nvcf.nvidia.com/v1/audio/synthesize`;
@@ -60,6 +61,8 @@ async function handleAgentVoice(res, body) {
         res.writeHead(200, {
           'Content-Type': 'audio/wav', 'Cache-Control': 'no-store',
           'X-Voice-Source': 'nvidia-magpie', 'X-Voice-Agent': agentId,
+          'X-Voice-Speaker': profile.speaker, 'X-Voice-Detune': String(profile.detune),
+          'X-Voice-Rate': String(profile.rate),
         });
         return res.end(Buffer.from(encoded, 'base64'));
       }
@@ -71,6 +74,8 @@ async function handleAgentVoice(res, body) {
       'Content-Type': contentType.includes('audio') ? contentType : 'audio/wav',
       'Cache-Control': 'no-store',
       'X-Voice-Source': 'nvidia-magpie', 'X-Voice-Agent': agentId,
+      'X-Voice-Speaker': profile.speaker, 'X-Voice-Detune': String(profile.detune),
+      'X-Voice-Rate': String(profile.rate),
     });
     return res.end(audio);
   } catch {

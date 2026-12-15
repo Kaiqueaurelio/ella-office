@@ -346,15 +346,19 @@ combinadas e compromissos.
   “<Nome>, precisa fazer tal coisa” cria tarefa real delegada, o agente
   confirma por áudio e já vai fazer na mesa. Vale para qualquer agente
   pelo nome e para a Ella (voz feminina).
-- **Voz própria de cada agente** (31 agentes + Ella + Miguel): perfil
-  fixo por pessoa em `js/voice-profiles.js` — homem com voz masculina,
-  mulher com voz feminina, tom e ritmo próprios. A resposta sai em
-  áudio automaticamente ao falar pelo microfone, pelo painel do agente
-  ou chamando pelo nome, com “ouvir de novo” e botão para silenciar as
-  vozes. Servidor tenta primeiro a API de áudio NVIDIA Magpie TTS
-  (`/api/agent-brain` mode=voice, vozes pt-BR Louise/Isabela/Diego, chave só no
+- **Voz própria de cada agente** (32 vozes: 31 agentes + Miguel Costa,
+  16 femininas e 16 masculinas): perfil fixo e estável por pessoa em
+  `js/voice-profiles.js` — gênero certo, voz-base, tom espaçado de
+  verdade entre vizinhos da mesma base (passos de 50–85 cents), ritmo
+  próprio e timbre próprio (EQ de 3 bandas no áudio). A Magpie em
+  pt-BR só oferece Louise/Isabela/Diego, então a identidade vem dessa
+  combinação, não de 32 vozes-base. Vale no chat 1:1, ao chamar o
+  agente, na reunião ao vivo e no painel Ao vivo, com “ouvir de novo”
+  e botão para silenciar as vozes. Servidor tenta primeiro a API de
+  áudio NVIDIA Magpie TTS (`/api/agent-brain` mode=voice, chave só no
   servidor); sem chave ou sem áudio da NVIDIA, usa a voz pt-BR do
-  navegador mantendo o perfil e mostrando a fonte real.
+  navegador mantendo tom/ritmo do perfil, com rodízio estável entre as
+  vozes do aparelho, e mostrando a fonte real.
 - **Cérebro dos agentes via NVIDIA** (`/api/agent-brain`): com
   `NVIDIA_API_KEY` própria do Ella Office cadastrada no servidor
   (chave separada por aplicativo, nunca exposta no cliente nem em
