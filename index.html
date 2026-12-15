@@ -123,7 +123,7 @@
 
   <footer class="bottombar">
     <div class="kaique-status">
-      <span class="kaique-avatar">K</span>
+      <img class="kaique-avatar" id="kaique-hud-avatar" alt="Kaique">
       <div>
         <strong>Kaique</strong>
         <select id="kaique-status" aria-label="Seu status">
@@ -142,6 +142,7 @@
       <button id="btn-rooms" class="btn" type="button">Salas</button>
       <button id="btn-invites" class="btn" type="button">Convites</button>
       <button id="btn-objects" class="btn" type="button">Objetos</button>
+      <button id="btn-voice" class="btn" type="button" aria-pressed="false" title="Voz por proximidade: chegue perto de alguém e fale">🎙️ Voz</button>
     </nav>
     <div class="zoom-controls">
       <button id="zoom-out" class="btn btn-small" type="button" aria-label="Diminuir zoom">−</button>
@@ -151,6 +152,8 @@
 </div>
 
 <script src="/js/ella-avatar.js"></script>
+<script src="/js/characters.js"></script>
+<script>document.getElementById("kaique-hud-avatar").src = (window.CHAR_AVATARS || {}).kaique || "";</script>
 <script>document.querySelectorAll("[data-ella-avatar]").forEach((img) => { img.src = window.ELLA_AVATAR_DATA_URI; });</script>
 <script type="module" src="/js/app.js"></script>
 <script>

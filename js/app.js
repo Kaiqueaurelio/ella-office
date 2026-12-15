@@ -8,7 +8,7 @@ const TILE = 32;
 const WORLD_W = 64;
 const WORLD_H = 42;
 const LS = {
-  pos: 'decode-office:pos',
+  pos: 'decode-office:pos-v2',
   status: 'decode-office:kaique-status',
   localAgents: 'decode-office:local-agents',
   localDeleted: 'decode-office:local-deleted',
@@ -52,7 +52,8 @@ const state = {
 };
 
 const kaique = {
-  x: 16 * TILE, y: 37 * TILE, dir: 'down', walkPhase: 0, moving: false, path: [],
+  // Nasce na Sala do Big Boss, ao lado da Diretoria da Ella.
+  x: 10 * TILE, y: 16 * TILE + 16, dir: 'down', walkPhase: 0, moving: false, path: [],
   appearance: { shirt: '#0b1e3a', hair: '#1c1c1c', skin: '#c68863', hairStyle: 'curto' },
 };
 const camera = { x: kaique.x, y: kaique.y, zoom: 1 };
@@ -66,6 +67,7 @@ const joystickVec = { x: 0, y: 0 };
 
 const ROOMS = [
   { id: 'diretoria', name: 'Diretoria', department: 'Diretoria', x: 2, y: 2, w: 17, h: 12, rug: '#b9a7e6', doorSide: 'bottom' },
+  { id: 'big-boss', name: 'Sala do Big Boss', department: null, x: 2, y: 15, w: 17, h: 5, rug: '#8ea6d8', doorSide: 'top' },
   { id: 'atendimento', name: 'Atendimento e Vendas', department: 'Atendimento e Vendas', x: 21, y: 2, w: 20, h: 12, rug: '#f2c4ce', doorSide: 'bottom' },
   { id: 'marketing', name: 'Marketing e Conteúdo', department: 'Marketing e Conteúdo', x: 43, y: 2, w: 19, h: 12, rug: '#f6d8a8', doorSide: 'bottom' },
   { id: 'producao', name: 'Produção e Personalizados', department: 'Produção e Personalizados', x: 2, y: 20, w: 20, h: 12, rug: '#b5dfc0', doorSide: 'top' },
@@ -146,6 +148,19 @@ function buildMap() {
   furniture.push({ type: 'sofa', x: dir.x + 11, y: dir.y + 9, w: 4, h: 1 });
   blockRect(dir.x + 11, dir.y + 9, 4, 1);
 
+  // Sala do Big Boss: mesa grande do Kaique com computador, estante,
+  // quadro, sofá e planta — colada na Diretoria, porta alinhada com a dela.
+  const boss = ROOMS.find((r) => r.id === 'big-boss');
+  furniture.push({ type: 'boss-desk', x: boss.x + 5, y: boss.y + 2, w: 4, h: 1 });
+  blockRect(boss.x + 5, boss.y + 2, 4, 1);
+  furniture.push({ type: 'shelf', x: boss.x + 1, y: boss.y + 1, w: 3, h: 1 });
+  blockRect(boss.x + 1, boss.y + 1, 3, 1);
+  furniture.push({ type: 'board', x: boss.x + 11, y: boss.y + 1, w: 4, h: 1 });
+  furniture.push({ type: 'sofa', x: boss.x + 11, y: boss.y + 3, w: 4, h: 1 });
+  blockRect(boss.x + 11, boss.y + 3, 4, 1);
+  furniture.push({ type: 'plant', x: boss.x + boss.w - 2, y: boss.y + 1, w: 1, h: 1 });
+  blockRect(boss.x + boss.w - 2, boss.y + 1, 1, 1);
+
   // Recepção: balcão e sofá. Área comum: mesa da copa, sofá, geladeira.
   const rec = ROOMS.find((r) => r.id === 'recepcao');
   furniture.push({ type: 'counter', x: rec.x + 11, y: rec.y + 2, w: 6, h: 1 });
@@ -166,7 +181,7 @@ function buildMap() {
   blockRect(comum.x + 1, comum.y + 1, 1, 1);
 
   // Plantas no corredor.
-  for (const px of [4, 30, 58]) {
+  for (const px of [30, 58]) {
     furniture.push({ type: 'plant', x: px, y: 15, w: 1, h: 1 });
     blockRect(px, 15, 1, 1);
   }
@@ -293,6 +308,10 @@ function resizeCanvas() {
 }
 window.addEventListener('resize', resizeCanvas);
 
+function currentRoom() {
+  return roomAtTile(Math.floor(kaique.x / TILE), Math.floor(kaique.y / TILE)) || null;
+}
+
 function roomAtTile(tx, ty) {
   return ROOMS.find((r) => tx > r.x && tx < r.x + r.w - 1 && ty > r.y && ty < r.y + r.h - 1);
 }
@@ -381,12 +400,12 @@ function drawFurnitureItem(f) {
   const y = f.y * TILE;
   const w = f.w * TILE;
   const h = f.h * TILE;
-  if (f.type === 'desk' || f.type === 'counter') {
+  if (f.type === 'desk' || f.type === 'counter' || f.type === 'boss-desk') {
     ctx.fillStyle = f.type === 'counter' ? '#0b1e3a' : '#8a5a33';
     ctx.beginPath(); ctx.roundRect(x + 2, y + 5, w - 4, h - 8, 5); ctx.fill();
     ctx.fillStyle = f.type === 'counter' ? '#22d3ee' : '#a06a3c';
     ctx.fillRect(x + 2, y + 5, w - 4, 5);
-    if (f.type === 'desk') {
+    if (f.type === 'desk' || f.type === 'boss-desk') {
       // Monitor e teclado.
       ctx.fillStyle = '#17233b';
       ctx.fillRect(x + w / 2 - 13, y - 4, 26, 17);
@@ -397,6 +416,15 @@ function drawFurnitureItem(f) {
       ctx.fillRect(x + w / 2 - 7, y + 6, 9, 2);
       ctx.fillStyle = '#e8edf5';
       ctx.fillRect(x + w / 2 - 12, y + 16, 24, 7);
+      if (f.type === 'boss-desk') {
+        // Cadeira de chefia atrás da mesa e placa do Big Boss.
+        ctx.fillStyle = '#17233b';
+        ctx.beginPath(); ctx.roundRect(x + w / 2 - 14, y - 26, 28, 20, 7); ctx.fill();
+        ctx.fillStyle = '#22d3ee';
+        ctx.font = '800 10px Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('BIG BOSS', x + w / 2, y + 30);
+      }
     } else {
       ctx.fillStyle = '#ffffff';
       ctx.font = '700 11px Arial, sans-serif';
@@ -543,6 +571,45 @@ function drawPerson(c, x, y, appearance, options = {}) {
   c.restore();
 }
 
+/* Personagens de corpo inteiro no estilo da Ella (assets/chars/<id>.webp,
+   fundo transparente). Carregamento preguiçoso por personagem. */
+const charImages = new Map();
+function charImage(id) {
+  if (!/^[a-z0-9-]+$/.test(id || '')) return null;
+  if (!charImages.has(id)) {
+    const img = new Image();
+    img.loading = 'lazy';
+    img.src = (window.CHAR_AVATARS && window.CHAR_AVATARS[id]) || `/assets/chars/${id}.webp`;
+    charImages.set(id, img);
+  }
+  const img = charImages.get(id);
+  return img.complete && img.naturalWidth ? img : null;
+}
+
+// Desenha o personagem com animação: ciclo de passos (balanço + sobe/desce)
+// andando, virada para esquerda/direita conforme a direção e idle sutil
+// parado. (x, y) é o centro do corpo; os pés ficam em y + 20.
+function drawCharacter(c, x, y, id, options = {}) {
+  const { dir = 'down', walkPhase = 0, moving = false, height = 92 } = options;
+  const img = charImage(id);
+  if (!img) return false;
+  const w = height * (img.naturalWidth / img.naturalHeight);
+  const bob = moving ? Math.abs(Math.sin(walkPhase)) * 4.5
+    : Math.sin(performance.now() / 650 + x * 0.01) * 1.1;
+  const sway = moving ? Math.sin(walkPhase) * 0.045 : 0;
+  c.save();
+  c.fillStyle = 'rgba(0,0,0,.25)';
+  c.beginPath(); c.ellipse(x, y + 21, w * 0.34, 4.5, 0, 0, Math.PI * 2); c.fill();
+  c.translate(x, y + 20 - bob);
+  c.rotate(sway);
+  if (dir === 'left') c.scale(-1, 1);
+  c.imageSmoothingEnabled = true;
+  c.drawImage(img, -w / 2, -height, w, height);
+  c.restore();
+  c.imageSmoothingEnabled = false;
+  return true;
+}
+
 function drawNamePlate(x, y, name, status, highlight) {
   ctx.font = '700 11px "Segoe UI", Arial, sans-serif';
   const w = ctx.measureText(name).width + 26;
@@ -600,29 +667,18 @@ function render() {
       y: agent.y + 18,
       draw: () => {
         const isElla = agent.id === 'ella';
-        if (isElla && ellaPhoto.complete && ellaPhoto.naturalWidth) {
-          // Ella real, maior que os agentes, atrás do sprite junto à mesa
-          // (na reunião, acompanha a Ella até a cabeceira).
-          const pw = 66; const ph = 100;
-          const px = agent.x - pw / 2; const py = agent.y + 22 - ph;
-          ctx.save();
-          ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 4;
-          ctx.beginPath(); ctx.roundRect(px, py, pw, ph, 12); ctx.clip();
-          ctx.imageSmoothingEnabled = true;
-          ctx.drawImage(ellaPhoto, px, py, pw, ph);
-          ctx.restore();
-          ctx.save();
-          ctx.strokeStyle = '#22d3ee'; ctx.lineWidth = 2.5;
-          ctx.beginPath(); ctx.roundRect(px, py, pw, ph, 12); ctx.stroke();
-          ctx.restore();
-          ctx.imageSmoothingEnabled = false;
-        }
-        drawPerson(ctx, agent.x, agent.y, agent.appearance, {
+        const drew = drawCharacter(ctx, agent.x, agent.y, agent.id, {
           dir: agent.dir, walkPhase: agent.walkPhase, moving: agent.moving,
-          isElla,
+          height: isElla ? 102 : 92,
         });
+        if (!drew) {
+          drawPerson(ctx, agent.x, agent.y, agent.appearance, {
+            dir: agent.dir, walkPhase: agent.walkPhase, moving: agent.moving,
+            isElla,
+          });
+        }
         const near = state.nearAgent && state.nearAgent.id === agent.id;
-        const plateY = isElla ? agent.y - 96 : agent.y - 48;
+        const plateY = isElla ? agent.y - 92 : agent.y - 82;
         drawNamePlate(agent.x, plateY, agent.name.split(' ')[0], agentStatus(agent.id), near);
         if (near && agent.balloon) drawBalloon(agent.x, plateY - 4, agent.balloon);
       },
@@ -636,6 +692,12 @@ function render() {
         drawPerson(ctx, person.x, person.y, person.appearance || {}, {
           dir: person.dir, moving: person.moving, walkPhase: performance.now() / 90,
         });
+        if (voice.peers.get(person.id) && voice.peers.get(person.id).speaking) {
+          ctx.save();
+          ctx.strokeStyle = '#2e9e5b'; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.ellipse(person.x, person.y + 21, 24, 7, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+        }
         drawNamePlate(person.x, person.y - 48, person.name, null, false);
         if (person.emote && Date.now() - (person.emoteAt || 0) < 4000) {
           ctx.save();
@@ -649,10 +711,15 @@ function render() {
   drawables.push({
     y: kaique.y + 18,
     draw: () => {
-      drawPerson(ctx, kaique.x, kaique.y, kaique.appearance, {
-        dir: kaique.dir, walkPhase: kaique.walkPhase, moving: kaique.moving,
+      const drewKaique = !isGuest() && drawCharacter(ctx, kaique.x, kaique.y, 'kaique', {
+        dir: kaique.dir, walkPhase: kaique.walkPhase, moving: kaique.moving, height: 100,
       });
-      drawNamePlate(kaique.x, kaique.y - 48, 'Kaique', null, true);
+      if (!drewKaique) {
+        drawPerson(ctx, kaique.x, kaique.y, kaique.appearance, {
+          dir: kaique.dir, walkPhase: kaique.walkPhase, moving: kaique.moving,
+        });
+      }
+      drawNamePlate(kaique.x, kaique.y - 90, isGuest() ? (state.guestName || 'Convidado') : 'Kaique', null, true);
     },
   });
   drawWalls(view);
@@ -679,11 +746,25 @@ function drawMinimap(view) {
     mmCtx.arc(agent.x * sx, agent.y * sy, 2, 0, Math.PI * 2);
     mmCtx.fill();
   }
-  mmCtx.fillStyle = '#ffffff';
-  mmCtx.strokeStyle = '#0b1e3a';
-  mmCtx.beginPath();
-  mmCtx.arc(kaique.x * sx, kaique.y * sy, 3.4, 0, Math.PI * 2);
-  mmCtx.fill(); mmCtx.stroke();
+  const kImg = isGuest() ? null : charImage('kaique');
+  if (kImg) {
+    const mx = kaique.x * sx; const my = kaique.y * sy;
+    mmCtx.save();
+    mmCtx.beginPath(); mmCtx.arc(mx, my, 7, 0, Math.PI * 2); mmCtx.clip();
+    mmCtx.fillStyle = '#0b1e3a'; mmCtx.fillRect(mx - 7, my - 7, 14, 14);
+    // Recorte da cabeça do avatar do Kaique no minimapa.
+    mmCtx.drawImage(kImg, kImg.naturalWidth * 0.22, 0, kImg.naturalWidth * 0.56,
+      kImg.naturalHeight * 0.24, mx - 7, my - 7, 14, 14);
+    mmCtx.restore();
+    mmCtx.strokeStyle = '#22d3ee'; mmCtx.lineWidth = 1.6;
+    mmCtx.beginPath(); mmCtx.arc(mx, my, 7, 0, Math.PI * 2); mmCtx.stroke();
+  } else {
+    mmCtx.fillStyle = '#ffffff';
+    mmCtx.strokeStyle = '#0b1e3a';
+    mmCtx.beginPath();
+    mmCtx.arc(kaique.x * sx, kaique.y * sy, 3.4, 0, Math.PI * 2);
+    mmCtx.fill(); mmCtx.stroke();
+  }
   mmCtx.strokeStyle = 'rgba(255,255,255,.8)';
   mmCtx.strokeRect(view.x * sx, view.y * sy, view.w * sx, view.h * sy);
 }
@@ -1188,8 +1269,9 @@ function openAgentPanel(agentId, keepScroll = false) {
   state.panelAgentId = agentId;
   const status = agentStatus(agentId);
   const mine = agentTasks(agentId);
-  const hero = agent.id === 'ella'
-    ? `<img src="${window.ELLA_AVATAR_DATA_URI}" alt="Ella Ribeiro">`
+  const heroSrc = (window.CHAR_AVATARS || {})[agent.id];
+  const hero = heroSrc
+    ? `<img src="${heroSrc}" alt="${esc(agent.name)}">`
     : `<canvas id="agent-preview" width="64" height="64"></canvas>`;
   if (isGuest()) {
     openPanel(agent.name, `
@@ -1330,6 +1412,7 @@ function openParticipantsPanel() {
       members.map((a) => {
         const status = agentStatus(a.id);
         return `<button class="participant" type="button" data-go-agent="${esc(a.id)}">
+          ${(window.CHAR_AVATARS || {})[a.id] ? `<img class="participant-avatar" src="${window.CHAR_AVATARS[a.id]}" alt="" loading="lazy">` : ''}
           <span class="status-dot ${status}"></span>
           <span class="who"><strong>${esc(a.name)}</strong><span>${esc(a.role)}</span></span>
           <span class="muted" style="font-size:12px">${STATUS_INFO[status].label}</span>
@@ -1714,6 +1797,8 @@ function bindHud() {
   $('#btn-rooms').addEventListener('click', openRoomsPanel);
   $('#btn-invites').addEventListener('click', openInvitesPanel);
   $('#btn-objects').addEventListener('click', () => openObjectsPanel());
+  const voiceBtn = $('#btn-voice');
+  if (voiceBtn) voiceBtn.addEventListener('click', toggleVoice);
   $('#ella-hud').addEventListener('click', () => openAgentPanel('ella'));
 
   const statusSelect = $('#kaique-status');
@@ -1729,16 +1814,34 @@ function bindHud() {
     const q = search.value.trim().toLowerCase()
       .normalize('NFD').replace(/[̀-ͯ]/g, '');
     if (!q) { results.hidden = true; return; }
+    const roomMatches = ROOMS.filter((r) => r.name.toLowerCase()
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(q));
     const matches = state.agents.filter((a) => {
       const hay = `${a.name} ${a.department} ${a.role}`.toLowerCase()
         .normalize('NFD').replace(/[̀-ͯ]/g, '');
       return hay.includes(q);
     }).slice(0, 8);
-    results.innerHTML = matches.length
-      ? matches.map((a) => `<button type="button" data-search-agent="${esc(a.id)}">
+    results.innerHTML = (matches.length || roomMatches.length)
+      ? roomMatches.map((r) => `<button type="button" data-search-room="${esc(r.id)}">
+          <span>${esc(r.name)}</span><small>Sala · teleportar</small></button>`).join('')
+        + matches.map((a) => `<button type="button" data-search-agent="${esc(a.id)}">
           <span>${esc(a.name)}</span><small>${esc(a.department)}</small></button>`).join('')
-      : '<button type="button" disabled><span>Nenhum agente encontrado</span></button>';
+      : '<button type="button" disabled><span>Nada encontrado</span></button>';
     results.hidden = false;
+    results.querySelectorAll('[data-search-room]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const room = ROOMS.find((r) => r.id === btn.dataset.searchRoom);
+        if (!room) return;
+        kaique.x = (room.x + Math.floor(room.w / 2)) * TILE;
+        kaique.y = (room.y + room.h - 2) * TILE;
+        kaique.path = [];
+        camera.x = kaique.x; camera.y = kaique.y;
+        results.hidden = true;
+        search.value = '';
+        search.blur();
+        heartbeat();
+      });
+    });
     results.querySelectorAll('[data-search-agent]').forEach((btn) => {
       btn.addEventListener('click', () => {
         results.hidden = true;
@@ -1917,7 +2020,8 @@ async function heartbeat(extra = {}) {
     method: 'POST',
     body: JSON.stringify({
       x: kaique.x, y: kaique.y, dir: kaique.dir, moving: kaique.moving,
-      status: $('#kaique-status').value, appearance: kaique.appearance, ...extra,
+      status: $('#kaique-status').value, appearance: kaique.appearance,
+      room: currentRoom() ? currentRoom().name : 'Corredor', ...extra,
     }),
   });
   if (res.ok) { state.people = res.data.people || []; state.myId = res.data.me || state.myId; }
@@ -2074,7 +2178,7 @@ function openRoomsPanel() {
       <span class="who"><strong>${esc(room.name)}</strong></span></button>`).join('')}
     <h3>Pessoas no escritório agora (${people.length + 1})</h3>
     ${people.length ? people.map((p) => `<div class="chat-msg">
-      <small>${esc(p.name)}${p.role === 'guest' ? ' · convidado' : ''}</small>
+      <small>${esc(p.name)}${p.role === 'guest' ? ' · convidado' : ''}${p.room ? ` · ${esc(p.room)}` : ''}</small>
       <button class="btn btn-small" data-follow="${esc(p.id)}" type="button">${state.followId === p.id ? 'Parar de seguir' : 'Seguir'}</button>
       <button class="btn btn-small" data-private="${esc(p.id)}" type="button">Chat privado</button>
     </div>`).join('') : '<p class="muted">Só você por aqui agora. Gere um convite para chamar alguém.</p>'}
@@ -2119,6 +2223,201 @@ function openRoomsPanel() {
   $('#panel-body').querySelectorAll('[data-private]').forEach((btn) => {
     btn.addEventListener('click', () => openChatPanel('privado', btn.dataset.private));
   });
+}
+
+
+/* ================= Voz por proximidade (WebRTC) =================
+   Áudio direto entre navegadores de pessoas reais presentes.
+   Chegar perto conecta e libera o som; afastar silencia e desconecta.
+   Sinalização pelo próprio backend (/api/voice). Nada é gravado. */
+const voice = {
+  on: false, stream: null, peers: new Map(), pollTimer: null,
+  proxTimer: null, audioCtx: null, localAnalyser: null,
+};
+const VOICE_NEAR = 190;
+const VOICE_FAR = 270;
+
+async function voiceSignal(to, type, payload) {
+  await api('/api/voice', { method: 'POST', body: JSON.stringify({ to, type, payload }) });
+}
+
+function voiceButton() { return $('#btn-voice'); }
+
+async function toggleVoice() {
+  const btn = voiceButton();
+  if (voice.on) { stopVoice(); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.RTCPeerConnection) {
+    toast('Este navegador não suporta voz por proximidade (WebRTC/microfone).', 'warn');
+    return;
+  }
+  try {
+    voice.stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true },
+    });
+  } catch {
+    toast('Microfone não liberado. Permita o microfone no navegador para usar a voz.', 'warn');
+    return;
+  }
+  voice.on = true;
+  if (btn) { btn.classList.add('voice-on'); btn.setAttribute('aria-pressed', 'true'); btn.textContent = '🎙️ Voz ligada'; }
+  toast('Voz ligada. Chegue perto de alguém presente para conversar; afaste para silenciar.');
+  setupLocalSpeaking();
+  voice.pollTimer = setInterval(pollVoiceSignals, 1500);
+  voice.proxTimer = setInterval(voiceProximity, 1000);
+  pollVoiceSignals();
+  voiceProximity();
+}
+
+function stopVoice() {
+  for (const [id, peer] of voice.peers) {
+    voiceSignal(id, 'bye', null).catch(() => {});
+    closeVoicePeer(id, peer);
+  }
+  voice.peers.clear();
+  if (voice.stream) voice.stream.getTracks().forEach((t) => t.stop());
+  voice.stream = null;
+  voice.on = false;
+  clearInterval(voice.pollTimer);
+  clearInterval(voice.proxTimer);
+  const btn = voiceButton();
+  if (btn) { btn.classList.remove('voice-on', 'voice-speaking'); btn.setAttribute('aria-pressed', 'false'); btn.textContent = '🎙️ Voz'; }
+  toast('Voz desligada.');
+}
+
+function setupLocalSpeaking() {
+  try {
+    voice.audioCtx = voice.audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const source = voice.audioCtx.createMediaStreamSource(voice.stream);
+    voice.localAnalyser = voice.audioCtx.createAnalyser();
+    voice.localAnalyser.fftSize = 512;
+    source.connect(voice.localAnalyser);
+    const data = new Uint8Array(voice.localAnalyser.frequencyBinCount);
+    const tick = () => {
+      if (!voice.on || !voice.localAnalyser) return;
+      voice.localAnalyser.getByteTimeDomainData(data);
+      let peak = 0;
+      for (const v of data) peak = Math.max(peak, Math.abs(v - 128));
+      const btn = voiceButton();
+      if (btn) btn.classList.toggle('voice-speaking', peak > 14);
+      requestAnimationFrame(tick);
+    };
+    tick();
+  } catch { /* indicador é opcional */ }
+}
+
+function closeVoicePeer(id, peer) {
+  try { peer.pc.close(); } catch { /* já fechado */ }
+  if (peer.audioEl) { peer.audioEl.srcObject = null; peer.audioEl.remove(); }
+  voice.peers.delete(id);
+}
+
+function createVoicePeer(id) {
+  const pc = new RTCPeerConnection({
+    iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+  });
+  const peer = { pc, audioEl: null, speaking: false, pendingIce: [] };
+  for (const track of voice.stream.getTracks()) pc.addTrack(track, voice.stream);
+  pc.onicecandidate = (e) => {
+    if (e.candidate) voiceSignal(id, 'ice', e.candidate.toJSON()).catch(() => {});
+  };
+  pc.ontrack = (e) => {
+    const audioEl = document.createElement('audio');
+    audioEl.autoplay = true;
+    audioEl.srcObject = e.streams[0];
+    document.body.appendChild(audioEl);
+    peer.audioEl = audioEl;
+    try {
+      voice.audioCtx = voice.audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      const source = voice.audioCtx.createMediaStreamSource(e.streams[0]);
+      const analyser = voice.audioCtx.createAnalyser();
+      analyser.fftSize = 512;
+      source.connect(analyser);
+      const data = new Uint8Array(analyser.frequencyBinCount);
+      const tick = () => {
+        if (!voice.peers.has(id)) return;
+        analyser.getByteTimeDomainData(data);
+        let peak = 0;
+        for (const v of data) peak = Math.max(peak, Math.abs(v - 128));
+        peer.speaking = peak > 14;
+        requestAnimationFrame(tick);
+      };
+      tick();
+    } catch { /* indicador é opcional */ }
+  };
+  pc.onconnectionstatechange = () => {
+    if (['failed', 'closed'].includes(pc.connectionState) && voice.peers.has(id)) {
+      toast('A voz com uma pessoa caiu (rede/NAT). Chegue perto de novo para tentar outra vez.', 'warn');
+      closeVoicePeer(id, peer);
+    }
+  };
+  voice.peers.set(id, peer);
+  return peer;
+}
+
+async function voiceProximity() {
+  if (!voice.on) return;
+  const others = state.people.filter((p) => p.id !== state.myId);
+  for (const person of others) {
+    const dist = Math.hypot(person.x - kaique.x, person.y - kaique.y);
+    const peer = voice.peers.get(person.id);
+    if (dist <= VOICE_NEAR && !peer) {
+      // Um lado só inicia (o de id menor) para não colidir ofertas.
+      if (String(state.myId) < String(person.id)) {
+        const created = createVoicePeer(person.id);
+        try {
+          const offer = await created.pc.createOffer();
+          await created.pc.setLocalDescription(offer);
+          await voiceSignal(person.id, 'offer', created.pc.localDescription.toJSON());
+        } catch { closeVoicePeer(person.id, created); }
+      }
+    } else if (peer) {
+      if (dist > VOICE_FAR) {
+        voiceSignal(person.id, 'bye', null).catch(() => {});
+        closeVoicePeer(person.id, peer);
+      } else if (peer.audioEl) {
+        peer.audioEl.volume = Math.max(0.08, Math.min(1, 1.25 - dist / VOICE_FAR));
+      }
+    }
+  }
+  for (const [id, peer] of [...voice.peers]) {
+    if (!others.some((p) => p.id === id)) closeVoicePeer(id, peer);
+  }
+}
+
+async function pollVoiceSignals() {
+  if (!voice.on) return;
+  const res = await api('/api/voice');
+  if (!res.ok) return;
+  for (const signal of res.data.signals || []) {
+    const { from, type, payload } = signal;
+    if (type === 'bye') {
+      const peer = voice.peers.get(from);
+      if (peer) closeVoicePeer(from, peer);
+      continue;
+    }
+    let peer = voice.peers.get(from);
+    if (type === 'offer') {
+      if (!peer) peer = createVoicePeer(from);
+      try {
+        await peer.pc.setRemoteDescription(payload);
+        for (const ice of peer.pendingIce) await peer.pc.addIceCandidate(ice).catch(() => {});
+        peer.pendingIce = [];
+        const answer = await peer.pc.createAnswer();
+        await peer.pc.setLocalDescription(answer);
+        await voiceSignal(from, 'answer', peer.pc.localDescription.toJSON());
+      } catch { closeVoicePeer(from, peer); }
+    } else if (type === 'answer' && peer) {
+      try {
+        await peer.pc.setRemoteDescription(payload);
+        for (const ice of peer.pendingIce) await peer.pc.addIceCandidate(ice).catch(() => {});
+        peer.pendingIce = [];
+      } catch { /* conexão tenta de novo na proximidade */ }
+    } else if (type === 'ice') {
+      if (!peer) peer = createVoicePeer(from);
+      if (peer.pc.remoteDescription) await peer.pc.addIceCandidate(payload).catch(() => {});
+      else peer.pendingIce.push(payload);
+    }
+  }
 }
 
 /* ================= Autenticação e início ================= */
@@ -2171,7 +2470,12 @@ async function enterOffice() {
       document.getElementById(id).hidden = true;
     }
     document.querySelector('.kaique-status strong').textContent = state.guestName || 'Convidado';
-    document.querySelector('.kaique-avatar').textContent = (state.guestName || 'C').slice(0, 1).toUpperCase();
+    const avatarEl = document.querySelector('.kaique-avatar');
+    const initial = document.createElement('span');
+    initial.className = 'kaique-avatar';
+    initial.textContent = (state.guestName || 'C').slice(0, 1).toUpperCase();
+    avatarEl.replaceWith(initial);
+    if (!saved) { kaique.x = 16 * TILE; kaique.y = 37 * TILE; camera.x = kaique.x; camera.y = kaique.y; }
   }
   const ok = await loadOfficeData();
   if (!ok) return;

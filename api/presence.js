@@ -36,6 +36,7 @@ export default async function handler(req, res) {
       dir: cleanString(body.dir, 10) || prev.dir || 'down',
       moving: Boolean(body.moving),
       status: cleanString(body.status, 30) || prev.status || 'disponivel',
+      room: cleanString(body.room, 60) || prev.room || null,
       appearance: session.role === 'guest'
         ? session.appearance
         : (body.appearance && typeof body.appearance === 'object' ? body.appearance : prev.appearance),
