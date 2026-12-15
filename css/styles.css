@@ -215,7 +215,7 @@ label { display: block; font-weight: 600; font-size: 13px; margin: 14px 0 6px; }
   background: #20301f;
   /* Menor e semitransparente para não esconder quem está no canto
      nordeste do enquadramento; opaco ao passar o mouse/tocar. */
-  opacity: .82;
+  opacity: .68;
   transition: opacity .15s ease;
 }
 #minimap:hover, #minimap:active { opacity: 1; }
@@ -232,7 +232,10 @@ label { display: block; font-weight: 600; font-size: 13px; margin: 14px 0 6px; }
   background: rgba(255,255,255,.85);
   transform: translate(-50%, -50%);
 }
-@media (pointer: coarse) { .joystick { display: block; } }
+@media (pointer: coarse) and (max-width: 1023px) { .joystick { display: block; } }
+/* Janela estreita no computador (híbrido): joystick também aparece,
+   mesmo sem tela de toque, para andar sem depender só do clique. */
+@media (max-width: 720px) { .joystick { display: block; } }
 
 /* ---------- Painel lateral ---------- */
 .panel {
@@ -349,17 +352,49 @@ label { display: block; font-weight: 600; font-size: 13px; margin: 14px 0 6px; }
 
 /* ---------- Mobile ---------- */
 @media (max-width: 720px) {
-  .brand-text strong { font-size: 13px; }
+  .brand-text { display: none; }
   .brand-mark { width: 30px; height: 30px; font-size: 16px; }
   #btn-participants { display: none; }
   .search-box { max-width: none; }
   #minimap { width: 104px; height: 73px; }
   .ella-hud { padding: 3px 9px 3px 3px; }
   .ella-hud img { width: 26px; height: 26px; }
-  .panel { top: auto; left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 72%; }
-  .bottombar { gap: 10px; padding-left: 10px; padding-right: 10px; }
-  .kaique-status strong { display: none; }
-  .btn { padding: 8px 10px; font-size: 13px; }
+  .panel { top: auto; left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 72dvh; }
+  .btn { padding: 9px 11px; font-size: 13px; min-height: 40px; }
+  /* Emotes em linha no canto inferior direito, sem coluna cobrindo o mapa. */
+  .emotes { flex-direction: row; right: 10px; bottom: 12px; gap: 5px; }
+  .emotes button { width: 38px; height: 38px; font-size: 18px; }
+  .prompt { max-width: calc(100% - 150px); white-space: normal; text-align: center; bottom: 132px; }
+  /* Painel aberto no celular: joystick/emotes saem da frente. */
+  .stage:has(.panel:not([hidden])) .joystick,
+  .stage:has(.panel:not([hidden])) .emotes { display: none; }
+}
+
+/* Barra inferior híbrida: no computador cabe numa linha; abaixo de
+   1100px (tablet/celular/janela estreita) vira duas linhas — identidade
+   + zoom em cima, ações embaixo com rolagem própria e Voz/Chat/Tarefas
+   primeiro, sem esconder botão importante atrás da rolagem da barra. */
+@media (max-width: 1099px) {
+  .bottombar { flex-wrap: wrap; overflow-x: visible; row-gap: 6px; }
+  .kaique-status { order: 1; }
+  .zoom-controls { order: 2; margin-left: auto; }
+  .bottom-actions {
+    order: 3; flex: 1 1 100%; margin: 0; overflow-x: auto;
+    padding-bottom: 2px; scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .bottom-actions::-webkit-scrollbar { display: none; }
+  #btn-voice { order: -3; }
+  #btn-chat { order: -2; }
+  #btn-tasks { order: -1; }
+  .bottom-actions .btn { flex: none; }
+}
+
+/* iOS: campo com fonte menor que 16px dispara zoom automático ao focar. */
+@media (pointer: coarse) {
+  input[type="text"], input[type="password"], input[type="search"],
+  select, textarea { font-size: 16px; }
+  .kaique-status select { font-size: 14px; }
 }
 
 .participant-avatar {
@@ -367,3 +402,14 @@ label { display: block; font-weight: 600; font-size: 13px; margin: 14px 0 6px; }
   object-fit: cover; object-position: top center; background: #eef3e6;
 }
 .agent-hero img { object-fit: contain; background: #eef3e6; }
+
+/* Computador: arrastar o mapa e os painéis */
+#map { cursor: grab; }
+#map.panning { cursor: grabbing; }
+@media (min-width: 721px) {
+  .panel { resize: both; min-width: 300px; min-height: 240px; max-width: calc(100% - 16px); max-height: calc(100% - 16px); }
+  .panel-head { cursor: move; user-select: none; touch-action: none; }
+}
+@media (max-width: 720px) {
+  .panel { resize: none; }
+}

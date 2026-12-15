@@ -53,10 +53,33 @@ const state = {
 
 const kaique = {
   // Nasce na Sala do Big Boss, ao lado da Diretoria da Ella.
-  x: 9 * TILE, y: 18 * TILE + 18, dir: 'down', walkPhase: 0, moving: false, path: [],
+  x: 23 * TILE, y: 11 * TILE, dir: 'down', walkPhase: 0, moving: false, path: [],
   appearance: { shirt: '#0b1e3a', hair: '#1c1c1c', skin: '#c68863', hairStyle: 'curto' },
 };
 const camera = { x: kaique.x, y: kaique.y, zoom: 1 };
+// Enquadramento inicial híbrido: ao entrar, a câmera mostra a faixa
+// norte inteira no computador (Diretoria + Atendimento + Marketing, sem
+// cortar cabeças/nomes) e a coluna Diretoria + Sala do Big Boss no
+// celular. Sai do enquadramento no primeiro movimento/teleporte/zoom.
+let introFrame = true;
+let cameraManual = false; // pan arrastando o mapa no computador
+function frameInitial() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const wide = rect.width >= 1100;
+  const frame = wide
+    ? { x: 0, y: 24, w: WORLD_W * TILE, h: 648 }
+    : { x: 32, y: 24, w: 992, h: 648 };
+  camera.zoom = Math.min(1.15, Math.max(0.42,
+    Math.min(rect.width / frame.w, rect.height / frame.h)));
+  const viewW = rect.width / camera.zoom;
+  const viewH = rect.height / camera.zoom;
+  const clampCam = (v, view, world) => (view >= world
+    ? world / 2
+    : Math.min(world - view / 2, Math.max(view / 2, v)));
+  camera.x = clampCam(frame.x + frame.w / 2, viewW, WORLD_W * TILE);
+  camera.y = clampCam(frame.y + frame.h / 2, viewH, WORLD_H * TILE);
+}
 // Foto real da Ella (mesma imagem do login/HUD), desenhada na Diretoria.
 const ellaPhoto = new Image();
 ellaPhoto.src = window.ELLA_AVATAR_DATA_URI || '';
@@ -66,10 +89,12 @@ const joystickVec = { x: 0, y: 0 };
 /* ================= Planta do escritório ================= */
 
 const ROOMS = [
-  { id: 'diretoria', name: 'Diretoria', department: 'Diretoria', x: 2, y: 2, w: 17, h: 12, rug: '#b9a7e6', doorSide: 'bottom' },
-  { id: 'big-boss', name: 'Sala do Big Boss', department: null, x: 2, y: 15, w: 17, h: 5, rug: '#8ea6d8', doorSide: 'top' },
-  { id: 'atendimento', name: 'Atendimento e Vendas', department: 'Atendimento e Vendas', x: 21, y: 2, w: 20, h: 12, rug: '#f2c4ce', doorSide: 'bottom' },
-  { id: 'marketing', name: 'Marketing e Conteúdo', department: 'Marketing e Conteúdo', x: 43, y: 2, w: 19, h: 12, rug: '#f6d8a8', doorSide: 'bottom' },
+  { id: 'diretoria', name: 'Diretoria', department: 'Diretoria', x: 2, y: 2, w: 14, h: 12, rug: '#b9a7e6', doorSide: 'bottom' },
+  // Lado a lado com a Diretoria, parede compartilhada e um pouco maior
+  // que a sala da Ella (15x12 contra 14x12) — nunca menor.
+  { id: 'big-boss', name: 'Sala do Big Boss', department: null, x: 16, y: 2, w: 15, h: 12, rug: '#8ea6d8', doorSide: 'bottom' },
+  { id: 'atendimento', name: 'Atendimento e Vendas', department: 'Atendimento e Vendas', x: 31, y: 2, w: 15, h: 12, rug: '#f2c4ce', doorSide: 'bottom' },
+  { id: 'marketing', name: 'Marketing e Conteúdo', department: 'Marketing e Conteúdo', x: 46, y: 2, w: 16, h: 12, rug: '#f6d8a8', doorSide: 'bottom' },
   { id: 'producao', name: 'Produção e Personalizados', department: 'Produção e Personalizados', x: 2, y: 20, w: 20, h: 12, rug: '#b5dfc0', doorSide: 'top' },
   { id: 'tecnologia', name: 'Tecnologia e Projetos', department: 'Tecnologia e Projetos', x: 24, y: 20, w: 18, h: 12, rug: '#a9cdf0', doorSide: 'top' },
   { id: 'financeiro', name: 'Financeiro e Organização', department: 'Financeiro e Organização', x: 44, y: 20, w: 18, h: 12, rug: '#d9e6a3', doorSide: 'top' },
@@ -119,7 +144,7 @@ function buildMap() {
   // Mesas dos departamentos (6 por sala) + mesa de reunião da Diretoria.
   for (const room of ROOMS) {
     if (!room.department || room.id === 'diretoria') continue;
-    const cols = [room.x + 2, room.x + 8, room.x + 14].filter((x) => x + 2 < room.x + room.w - 1);
+    const cols = [room.x + 2, room.x + 6, room.x + 10].filter((x) => x + 2 < room.x + room.w - 1);
     const rows = [room.y + 4, room.y + 8];
     for (const dy of rows) {
       for (const dx of cols) {
@@ -151,15 +176,24 @@ function buildMap() {
   // Sala do Big Boss: mesa grande do Kaique com computador, estante,
   // quadro, sofá e planta — colada na Diretoria, porta alinhada com a dela.
   const boss = ROOMS.find((r) => r.id === 'big-boss');
-  furniture.push({ type: 'boss-desk', x: boss.x + 5, y: boss.y + 2, w: 4, h: 1 });
-  blockRect(boss.x + 5, boss.y + 2, 4, 1);
+  furniture.push({ type: 'boss-desk', x: boss.x + 4, y: boss.y + 3, w: 6, h: 2 });
+  blockRect(boss.x + 4, boss.y + 3, 6, 2);
   furniture.push({ type: 'shelf', x: boss.x + 1, y: boss.y + 1, w: 3, h: 1 });
   blockRect(boss.x + 1, boss.y + 1, 3, 1);
-  furniture.push({ type: 'board', x: boss.x + 11, y: boss.y + 1, w: 4, h: 1 });
-  furniture.push({ type: 'sofa', x: boss.x + 11, y: boss.y + 3, w: 4, h: 1 });
-  blockRect(boss.x + 11, boss.y + 3, 4, 1);
+  furniture.push({ type: 'board', x: boss.x + 8, y: boss.y + 1, w: 5, h: 1 });
+  furniture.push({ type: 'sofa', x: boss.x + 9, y: boss.y + 9, w: 4, h: 1 });
+  blockRect(boss.x + 9, boss.y + 9, 4, 1);
   furniture.push({ type: 'plant', x: boss.x + boss.w - 2, y: boss.y + 1, w: 1, h: 1 });
   blockRect(boss.x + boss.w - 2, boss.y + 1, 1, 1);
+
+  furniture.push({ type: 'shelf', x: boss.x + 1, y: boss.y + 9, w: 4, h: 1 });
+  blockRect(boss.x + 1, boss.y + 9, 4, 1);
+  furniture.push({ type: 'plant', x: boss.x + 1, y: boss.y + 6, w: 1, h: 1 });
+  blockRect(boss.x + 1, boss.y + 6, 1, 1);
+
+  // Porta direta na parede compartilhada Diretoria <-> Sala do Big Boss.
+  blocked[dir.y + 7][boss.x] = false;
+  blocked[dir.y + 8][boss.x] = false;
 
   // Recepção: balcão e sofá. Área comum: mesa da copa, sofá, geladeira.
   const rec = ROOMS.find((r) => r.id === 'recepcao');
@@ -265,7 +299,7 @@ function homePosition(agent, indexInDept) {
   const room = roomByDept[agent.department] || ROOMS.find((r) => r.id === 'comum');
   if (agent.id === 'ella') {
     // Ao lado da mesa dela, corpo inteiro visível (não atrás da mesa).
-    return { x: (room.x + 4) * TILE + 16, y: (room.y + 3) * TILE + 26 };
+    return { x: (room.x + 5) * TILE + 24, y: (room.y + 3) * TILE + 26 };
   }
   const desks = furniture.filter((f) => f.type === 'desk'
     && f.x > room.x && f.x < room.x + room.w && f.y > room.y && f.y < room.y + room.h);
@@ -308,7 +342,13 @@ function resizeCanvas() {
   canvas.height = Math.max(1, Math.round(rect.height * dpr));
   canvas.dataset.dpr = dpr;
 }
-window.addEventListener('resize', resizeCanvas);
+window.addEventListener('resize', () => {
+  resizeCanvas();
+  // Redimensionar/rotacionar antes de andar mantém o enquadramento
+  // inicial cabendo no novo tamanho; depois de andar, a câmera segue
+  // o Kaique normalmente e a posição/painéis não são tocados.
+  if (introFrame && !$('#app').hidden) frameInitial();
+});
 
 function currentRoom() {
   return roomAtTile(Math.floor(kaique.x / TILE), Math.floor(kaique.y / TILE)) || null;
@@ -383,20 +423,23 @@ function drawWalls(view, signsOnly = false) {
   ctx.textAlign = 'center';
   for (const room of ROOMS) {
     const cy = room.y * TILE + 17;
-    ctx.font = '700 13px "Segoe UI", Arial, sans-serif';
-    const w = ctx.measureText(room.name).width + 22;
+    // Placa legível também no enquadramento inicial afastado (zoom < 1):
+    // a fonte cresce em unidades do mundo para manter ~13px na tela.
+    const signScale = Math.min(1.7, Math.max(1, 0.92 / camera.zoom));
+    ctx.font = `700 ${13 * signScale}px "Segoe UI", Arial, sans-serif`;
+    const w = ctx.measureText(room.name).width + 22 * signScale;
     // A placa da Diretoria fica mais à direita para o cartão da Ella
     // (canto superior esquerdo) não cobrir o rótulo da sala.
-    const signOffset = room.id === 'diretoria' ? 196 : 10;
+    const signOffset = room.id === 'diretoria' ? 292 : 10;
     const cx = room.x * TILE + signOffset + w / 2;
     ctx.fillStyle = '#0b1e3a';
     ctx.beginPath();
-    ctx.roundRect(cx - w / 2, cy - 12, w, 23, 7);
+    ctx.roundRect(cx - w / 2, cy - 12 * signScale, w, 23 * signScale, 7 * signScale);
     ctx.fill();
     ctx.fillStyle = '#22d3ee';
-    ctx.fillRect(cx - w / 2, cy + 8, w, 3);
+    ctx.fillRect(cx - w / 2, cy + 8 * signScale, w, 3 * signScale);
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(room.name, cx, cy + 3);
+    ctx.fillText(room.name, cx, cy + 3 * signScale);
   }
 }
 
@@ -632,17 +675,20 @@ function drawCharacter(c, x, y, id, options = {}) {
 }
 
 function drawNamePlate(x, y, name, status, highlight) {
-  ctx.font = '700 11px "Segoe UI", Arial, sans-serif';
-  const w = ctx.measureText(name).width + 26;
+  // Nome legível em qualquer zoom: no enquadramento inicial afastado a
+  // plaquinha cresce em unidades do mundo para manter ~11px na tela.
+  const s = Math.min(1.8, Math.max(1, 0.92 / camera.zoom));
+  ctx.font = `700 ${11 * s}px "Segoe UI", Arial, sans-serif`;
+  const w = ctx.measureText(name).width + 26 * s;
   ctx.fillStyle = highlight ? 'rgba(11,30,58,.96)' : 'rgba(11,30,58,.82)';
-  ctx.beginPath(); ctx.roundRect(x - w / 2, y, w, 17, 8); ctx.fill();
+  ctx.beginPath(); ctx.roundRect(x - w / 2, y - 17 * (s - 1), w, 17 * s, 8 * s); ctx.fill();
   if (status) {
     ctx.fillStyle = STATUS_INFO[status].color;
-    ctx.beginPath(); ctx.arc(x - w / 2 + 10, y + 8.5, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x - w / 2 + 10 * s, y - 17 * (s - 1) + 8.5 * s, 4 * s, 0, Math.PI * 2); ctx.fill();
   }
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'left';
-  ctx.fillText(name, x - w / 2 + (status ? 18 : 10), y + 12.5);
+  ctx.fillText(name, x - w / 2 + (status ? 18 : 10) * s, y - 17 * (s - 1) + 12.5 * s);
 }
 
 function drawBalloon(x, y, text) {
@@ -763,7 +809,7 @@ function render() {
 function drawMinimap(view) {
   const sx = minimap.width / (WORLD_W * TILE);
   const sy = minimap.height / (WORLD_H * TILE);
-  mmCtx.fillStyle = '#33502e';
+  mmCtx.fillStyle = 'rgba(51,80,46,.55)';
   mmCtx.fillRect(0, 0, minimap.width, minimap.height);
   for (const room of ROOMS) {
     mmCtx.fillStyle = room.rug;
@@ -831,6 +877,8 @@ function update(dt) {
   if (keys.has('w') || keys.has('arrowup')) vy -= 1;
   if (keys.has('s') || keys.has('arrowdown')) vy += 1;
   if (vx || vy) {
+    introFrame = false;
+    cameraManual = false;
     kaique.path = [];
     state.pendingOpenAgentId = null;
     const len = Math.hypot(vx, vy);
@@ -882,8 +930,10 @@ function update(dt) {
   const clampCam = (v, view, world) => (view >= world
     ? world / 2
     : Math.min(world - view / 2, Math.max(view / 2, v)));
-  const targetX = clampCam(kaique.x, viewW, WORLD_W * TILE);
-  const targetY = clampCam(kaique.y, viewH, WORLD_H * TILE);
+  // No enquadramento inicial a câmera fica parada mostrando a faixa
+  // norte/Diretoria+Big Boss; ao primeiro movimento ela passa a seguir.
+  const targetX = (introFrame || cameraManual) ? camera.x : clampCam(kaique.x, viewW, WORLD_W * TILE);
+  const targetY = (introFrame || cameraManual) ? camera.y : clampCam(kaique.y, viewH, WORLD_H * TILE);
   camera.x += (targetX - camera.x) * Math.min(1, dt * 7);
   camera.y += (targetY - camera.y) * Math.min(1, dt * 7);
 
@@ -941,6 +991,7 @@ function goToAgent(agentId, openOnArrive = true) {
     if (path.length && (!best || path.length < best.length)) best = path;
   }
   if (best) {
+    introFrame = false;
     kaique.path = best;
     state.pendingOpenAgentId = openOnArrive ? agentId : null;
   } else if (openOnArrive) {
@@ -962,14 +1013,34 @@ function bindInput() {
   window.addEventListener('blur', () => keys.clear());
 
   let downAt = null;
+  let panDrag = null;
   canvas.addEventListener('pointerdown', (e) => {
     downAt = { x: e.clientX, y: e.clientY, time: Date.now() };
+    panDrag = { x: e.clientX, y: e.clientY, moved: false, id: e.pointerId };
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    // Arrastar o mapa com o mouse (computador): pressionou e moveu,
+    // a câmera acompanha; clique curto continua sendo andar/falar.
+    if (!panDrag || e.pointerId !== panDrag.id || e.pointerType === 'touch') return;
+    const dx = e.clientX - panDrag.x;
+    const dy = e.clientY - panDrag.y;
+    if (!panDrag.moved && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) < 7) return;
+    panDrag.moved = true;
+    panDrag.x = e.clientX; panDrag.y = e.clientY;
+    introFrame = false;
+    cameraManual = true;
+    camera.x -= dx / camera.zoom;
+    camera.y -= dy / camera.zoom;
+    clampCameraToWorld();
+    canvas.classList.add('panning');
   });
   canvas.addEventListener('pointerup', (e) => {
     if (!downAt) return;
     const moved = Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y);
-    downAt = null;
-    if (moved > 14) return; // foi arrasto/pinça, não clique
+    const wasPan = panDrag && panDrag.moved;
+    downAt = null; panDrag = null;
+    canvas.classList.remove('panning');
+    if (wasPan || moved > 14) return; // foi arrasto/pinça, não clique
     const world = screenToWorld(e.clientX, e.clientY);
     const clicked = state.agents
       .map((a) => ({ a, d: Math.hypot(a.x - world.x, a.y - 6 - world.y) }))
@@ -991,13 +1062,22 @@ function bindInput() {
       else openObjectsPanel('mural');
       return;
     }
+    introFrame = false;
+    cameraManual = false;
     kaique.path = findPath(kaique.x, kaique.y, world.x, world.y);
     state.pendingOpenAgentId = null;
   });
 
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
+    // Zoom centrado no cursor: o ponto do mapa sob o mouse fica parado.
+    const before = screenToWorld(e.clientX, e.clientY);
     setZoom(camera.zoom * (e.deltaY < 0 ? 1.12 : 0.89));
+    const after = screenToWorld(e.clientX, e.clientY);
+    camera.x += before.x - after.x;
+    camera.y += before.y - after.y;
+    clampCameraToWorld();
+    cameraManual = true;
   }, { passive: false });
 
   // Pinça para zoom no celular.
@@ -1044,11 +1124,51 @@ function bindInput() {
   joy.addEventListener('pointerup', joyEnd);
   joy.addEventListener('pointercancel', joyEnd);
 
+  // Painéis arrastáveis pela barra de título no computador.
+  const panel = $('#panel');
+  const panelHead = panel.querySelector('.panel-head');
+  let panelDrag = null;
+  panelHead.addEventListener('pointerdown', (e) => {
+    if (window.innerWidth <= 720 || e.target.closest('button')) return;
+    const stage = canvas.parentElement.getBoundingClientRect();
+    const rect = panel.getBoundingClientRect();
+    panelDrag = { dx: e.clientX - rect.left, dy: e.clientY - rect.top, stage };
+    panel.style.left = `${rect.left - stage.left}px`;
+    panel.style.top = `${rect.top - stage.top}px`;
+    panel.style.right = 'auto';
+    panel.style.bottom = 'auto';
+    panel.style.height = `${rect.height}px`;
+    panelHead.setPointerCapture(e.pointerId);
+  });
+  panelHead.addEventListener('pointermove', (e) => {
+    if (!panelDrag) return;
+    const stage = panelDrag.stage;
+    const maxX = stage.width - 80;
+    const maxY = stage.height - 48;
+    panel.style.left = `${Math.min(maxX, Math.max(-panel.offsetWidth + 120, e.clientX - stage.left - panelDrag.dx))}px`;
+    panel.style.top = `${Math.min(maxY, Math.max(0, e.clientY - stage.top - panelDrag.dy))}px`;
+  });
+  const panelDragEnd = () => { panelDrag = null; };
+  panelHead.addEventListener('pointerup', panelDragEnd);
+  panelHead.addEventListener('pointercancel', panelDragEnd);
+
   $('#zoom-in').addEventListener('click', () => setZoom(camera.zoom * 1.2));
   $('#zoom-out').addEventListener('click', () => setZoom(camera.zoom / 1.2));
 }
 
+function clampCameraToWorld() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  const viewW = rect.width / camera.zoom;
+  const viewH = rect.height / camera.zoom;
+  const clampCam = (v, view, world) => (view >= world
+    ? world / 2
+    : Math.min(world - view / 2, Math.max(view / 2, v)));
+  camera.x = clampCam(camera.x, viewW, WORLD_W * TILE);
+  camera.y = clampCam(camera.y, viewH, WORLD_H * TILE);
+}
+
 function setZoom(z) {
+  introFrame = false;
   camera.zoom = Math.min(2.4, Math.max(0.42, z));
 }
 
@@ -1863,9 +1983,11 @@ function bindHud() {
       btn.addEventListener('click', () => {
         const room = ROOMS.find((r) => r.id === btn.dataset.searchRoom);
         if (!room) return;
-        kaique.x = room.id === 'big-boss' ? 9 * TILE : (room.x + Math.floor(room.w / 2)) * TILE;
-        kaique.y = room.id === 'big-boss' ? 18 * TILE + 18 : (room.y + room.h - 2) * TILE + 14;
+        kaique.x = room.id === 'big-boss' ? 23 * TILE : (room.x + Math.floor(room.w / 2)) * TILE;
+        kaique.y = room.id === 'big-boss' ? 11 * TILE : (room.y + room.h - 2) * TILE + 14;
         kaique.path = [];
+        introFrame = false;
+        cameraManual = false;
         camera.x = kaique.x; camera.y = kaique.y;
         results.hidden = true;
         search.value = '';
@@ -2236,9 +2358,11 @@ function openRoomsPanel() {
     btn.addEventListener('click', () => {
       const room = ROOMS.find((r) => r.id === btn.dataset.teleport);
       if (!room) return;
-      kaique.x = room.id === 'big-boss' ? 9 * TILE : (room.x + Math.floor(room.w / 2)) * TILE;
-      kaique.y = room.id === 'big-boss' ? 18 * TILE + 18 : (room.y + room.h - 2) * TILE + 14;
+      kaique.x = room.id === 'big-boss' ? 23 * TILE : (room.x + Math.floor(room.w / 2)) * TILE;
+      kaique.y = room.id === 'big-boss' ? 11 * TILE : (room.y + room.h - 2) * TILE + 14;
       kaique.path = [];
+      introFrame = false;
+      cameraManual = false;
       camera.x = kaique.x; camera.y = kaique.y;
       closePanel();
       heartbeat();
@@ -2493,8 +2617,8 @@ async function enterOffice() {
     // O dono sempre nasce na Sala do Big Boss ao entrar/logar.
     // A posição salva antiga (ex.: Diretoria) não vence o spawn;
     // ela é migrada para o spawn sem apagar tarefas/dados.
-    kaique.x = 9 * TILE;
-    kaique.y = 18 * TILE + 18;
+    kaique.x = 23 * TILE;
+    kaique.y = 11 * TILE;
     kaique.path = [];
     kaique.moving = false;
     try { localStorage.setItem(LS.pos, JSON.stringify({ x: kaique.x, y: kaique.y })); } catch { /* sem storage */ }
@@ -2506,7 +2630,12 @@ async function enterOffice() {
   const savedRug = readLocal('ella-office:rug', null);
   const dirRoom = ROOMS.find((r) => r.id === 'diretoria');
   if (savedRug && dirRoom) dirRoom.rug = savedRug;
-  camera.zoom = window.innerWidth < 720 ? 0.78 : 1.05;
+  // Enquadramento inicial híbrido (computador e celular): dono entra
+  // vendo Diretoria/Ella inteira/placa + Sala do Big Boss; convidado
+  // entra centrado nele. Primeiro movimento assume a câmera.
+  introFrame = !isGuest();
+  if (introFrame) frameInitial();
+  else camera.zoom = window.innerWidth < 720 ? 0.78 : 1.05;
   if (isGuest()) {
     for (const id of ['btn-tasks', 'btn-approvals', 'btn-meetings', 'btn-new-agent', 'btn-invites']) {
       document.getElementById(id).hidden = true;
