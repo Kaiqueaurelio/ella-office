@@ -37,7 +37,9 @@ export async function loadJson(path, fallback) {
       }
       store.memory.set(path, { data });
       return { data, sha: null, persisted: true };
-    } catch {
+    } catch (err) {
+      console.error('[store] load falhou', path,
+        err?.name || 'Error', String(err?.message || err).slice(0, 300));
       const mem = store.memory.get(path);
       return { data: mem ? mem.data : structuredClone(fallback), sha: null, persisted: false };
     }
@@ -66,9 +68,15 @@ export async function saveJson(path, data, message) {
   store.memory.set(path, { data });
   if (blobConfigured()) {
     try {
+      // Proteção de dados: se não dá para LER o arquivo atual, não
+      // sobrescreve — uma falha de leitura não pode apagar a fila real
+      // gravando o fallback vazio por cima.
+      await blobGetJson(path);
       await blobPutJson(path, data);
       return { persisted: true };
-    } catch {
+    } catch (err) {
+      console.error('[store] save recusado/falhou', path,
+        err?.name || 'Error', String(err?.message || err).slice(0, 300));
       return { persisted: false };
     }
   }
