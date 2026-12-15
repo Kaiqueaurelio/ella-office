@@ -718,3 +718,120 @@ video.delivery-media { background: #000; }
   .delivery-grid { grid-template-columns: 1fr 1fr; gap: 12px; }
   .delivery-grid .delivery-card { margin-bottom: 0; }
 }
+
+/* ============================================================
+   Mobile-first de verdade (15/12/2026 — pedido do Kaique)
+   Celular não é computador encolhido: layout próprio de app,
+   ícones em tamanho fixo sem zoom de página/double-tap, dock
+   inferior rolável com alvos de 48px, painel bottom-sheet.
+   ============================================================ */
+html { touch-action: manipulation; }
+html.is-phone, html.is-phone body { height: var(--app-height, 100dvh); }
+html.is-phone .btn, html.is-phone .emotes button, html.is-phone #btn-mic-big {
+  -webkit-tap-highlight-color: transparent; transform: none !important;
+}
+html.is-phone input, html.is-phone select, html.is-phone textarea,
+html.is-phone .kaique-status select { font-size: 16px !important; }
+
+/* Topo compacto de app: logo + busca + sair, 52px + safe-area. */
+html.is-phone .topbar {
+  min-height: calc(52px + var(--safe-top)); gap: 8px;
+  padding-top: calc(6px + var(--safe-top)); padding-bottom: 6px;
+}
+html.is-phone .brand-logo { width: 36px; height: 36px; border-radius: 10px; }
+html.is-phone .search-box input { height: 40px; padding: 8px 12px; border-radius: 999px; }
+html.is-phone #btn-logout { min-height: 40px; padding: 8px 12px; flex: none; }
+html.is-phone .search-results { max-height: 52dvh; }
+html.is-phone .search-results button { min-height: 48px; padding: 12px 14px; }
+
+/* Mapa ocupa tudo entre as barras; controles fixos, sem escala. */
+html.is-phone .stage { flex: 1 1 auto; min-height: 0; }
+html.is-phone #minimap { width: 84px; height: 59px; border-radius: 10px; }
+html.is-phone .ella-hud { max-width: calc(100% - 104px); }
+html.is-phone .ella-hud strong { font-size: 12px; white-space: nowrap; }
+html.is-phone .ella-hud span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 120px; }
+html.is-phone .joystick { width: 104px; height: 104px; bottom: 14px; }
+html.is-phone #joystick-knob { width: 48px; height: 48px; }
+html.is-phone #btn-mic-big { width: 60px; height: 60px; font-size: 27px; bottom: 70px; border-width: 2px; }
+html.is-phone .emotes { bottom: 12px; gap: 6px; }
+html.is-phone .emotes button { width: 44px; height: 44px; font-size: 19px; flex: none; }
+html.is-phone .prompt { bottom: 142px; font-size: 13px; padding: 8px 14px; }
+
+/* Dock inferior de app: identidade+zoom numa linha fina e ações
+   em faixa rolável com snap, botões de 48px, texto sem quebrar. */
+html.is-phone .bottombar {
+  flex-wrap: wrap; gap: 6px 10px; padding-top: 6px;
+  padding-bottom: calc(6px + var(--safe-bottom));
+}
+html.is-phone .kaique-avatar { width: 32px; height: 32px; }
+html.is-phone .kaique-status select { height: 38px; width: 132px; padding: 4px 8px; }
+html.is-phone .zoom-controls .btn { width: 44px; height: 44px; font-size: 19px; padding: 0; }
+html.is-phone .bottom-actions {
+  gap: 8px; padding: 2px 2px 4px; scroll-snap-type: x mandatory;
+  mask-image: linear-gradient(90deg, #000 92%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, #000 92%, transparent);
+}
+html.is-phone .bottom-actions .btn {
+  min-height: 48px; padding: 10px 14px; font-size: 14px;
+  border-radius: 14px; scroll-snap-align: start; flex: none;
+}
+
+/* Painel = bottom-sheet de app: quase tela toda, alça, fechar 44px,
+   conteúdo rolável e ações sempre alcançáveis. */
+html.is-phone .panel {
+  left: 0; right: 0; bottom: 0; width: 100%;
+  max-height: min(88dvh, calc(100% - 8px)); border-radius: 20px 20px 0 0;
+}
+html.is-phone .panel-head {
+  position: relative; padding: 16px 14px 10px; min-height: 58px;
+}
+html.is-phone .panel-head::before {
+  content: ""; position: absolute; top: 6px; left: 50%;
+  width: 44px; height: 5px; border-radius: 999px;
+  background: #c9d4e8; transform: translateX(-50%);
+}
+html.is-phone .panel-head h2 { font-size: 17px; padding-right: 8px; }
+html.is-phone #panel-close { width: 44px; height: 44px; padding: 0; font-size: 17px; flex: none; }
+html.is-phone .panel-body { padding: 14px 16px calc(18px + var(--safe-bottom)); font-size: 15px; }
+html.is-phone .panel-body .btn { min-height: 48px; padding: 11px 14px; font-size: 14.5px; }
+html.is-phone .panel-body .btn-small { min-height: 44px; }
+html.is-phone .task-card .actions .btn, html.is-phone .row-actions .btn { flex: 1 1 auto; }
+html.is-phone .chat-list { max-height: 44dvh; }
+html.is-phone .chat-msg { font-size: 15px; padding: 10px 12px; }
+html.is-phone .participant { min-height: 56px; padding: 8px; }
+html.is-phone .check-list label { min-height: 44px; font-size: 15px; }
+html.is-phone .toast { font-size: 14.5px; border-radius: 14px; }
+html.is-phone .video-dock { width: 112px; top: 74px; }
+
+/* Celular pequeno (320px): nada vaza, busca continua usável. */
+@media (max-width: 360px) {
+  html.is-phone .topbar { gap: 6px; padding-left: calc(8px + var(--safe-left)); padding-right: calc(8px + var(--safe-right)); }
+  html.is-phone .brand-logo { width: 32px; height: 32px; }
+  html.is-phone #btn-logout { padding: 8px 9px; font-size: 13px; }
+  html.is-phone .kaique-status select { width: 116px; }
+  html.is-phone .kaique-status strong { display: none; }
+  html.is-phone .emotes button { width: 42px; height: 42px; }
+  html.is-phone .joystick { width: 96px; height: 96px; }
+  html.is-phone #minimap { width: 76px; height: 53px; }
+  html.is-phone .ella-hud span { max-width: 84px; }
+}
+
+/* Paisagem: barras finas, dock em uma linha, painel lateral. */
+@media (max-height: 500px) {
+  html.is-phone .topbar { min-height: calc(44px + var(--safe-top)); }
+  html.is-phone .search-box input { height: 36px; }
+  html.is-phone #btn-logout { min-height: 36px; }
+  html.is-phone .bottombar { flex-wrap: nowrap; padding-top: 4px; }
+  html.is-phone .bottom-actions .btn { min-height: 44px; padding: 8px 12px; }
+  html.is-phone .zoom-controls .btn { width: 44px; height: 44px; }
+  html.is-phone .joystick { width: 88px; height: 88px; bottom: 10px; }
+  html.is-phone #btn-mic-big { width: 52px; height: 52px; font-size: 24px; bottom: 62px; }
+  html.is-phone .emotes { bottom: 10px; }
+  html.is-phone .emotes button { width: 40px; height: 40px; font-size: 17px; }
+  html.is-phone .panel {
+    top: 0; bottom: 0; left: auto; right: 0;
+    width: min(380px, 58vw); max-height: none; border-radius: 20px 0 0 20px;
+  }
+  html.is-phone .panel-head::before { display: none; }
+  html.is-phone .chat-list { max-height: 34dvh; }
+}
