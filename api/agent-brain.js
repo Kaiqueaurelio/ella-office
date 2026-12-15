@@ -79,6 +79,68 @@ async function handleAgentVoice(res, body) {
 }
 
 
+/* Reunião ao vivo (mode:"meeting"): Ella preside e os agentes da mesa
+   respondem um por vez com ideias concretas, usando pedido, regras da
+   frente, histórico da reunião e status real. Decisões só viram tarefa
+   no cliente depois de criadas de verdade; aqui nada é executado. */
+async function handleMeetingBrain(res, body) {
+  const message = cleanString(body.message, 1200);
+  if (!message) return sendJson(res, 400, { error: 'Mensagem vazia.' });
+  const apiKey = process.env.NVIDIA_API_KEY;
+  if (!apiKey) return sendJson(res, 200, { configured: false, source: 'local-fallback', replies: [], decisions: [] });
+  const agents = Array.isArray(body.agents) ? body.agents.slice(0, 12) : [];
+  const history = Array.isArray(body.history) ? body.history.slice(-16) : [];
+  const roster = agents.map((a) => `- ${cleanString(a.id, 40)}: ${cleanString(a.name, 60)} (${cleanString(a.department, 80)}; ${cleanString(a.role, 180)}; status real: ${cleanString(a.status, 180)})`).join('\n');
+  const transcript = history.map((m) => `${cleanString(m.name, 60) || cleanString(m.agentId, 40)}: ${cleanString(m.text, 500)}`).join('\n');
+  const system = [
+    'Você conduz uma reunião ao vivo no escritório virtual Ella Office, em português brasileiro.',
+    'A Ella Ribeiro preside a mesa. O Kaique acabou de falar; responda com uma rodada curta: primeiro a Ella organiza o pedido e chama quem vai opinar, depois 2 a 4 agentes relevantes dão ideias concretas e diferentes, um por vez, cada um na sua voz e função. Se o Kaique pedir a opinião de um agente pelo nome, esse agente responde primeiro depois da Ella. Se ele só conversar/perguntar, responda à pergunta sem inventar tarefa.',
+    'Participantes na mesa (use somente estes ids):',
+    roster,
+    cleanString(body.title, 200) ? `Reunião: ${cleanString(body.title, 200)}` : '',
+    cleanString(body.agenda, 1000) ? `Pauta: ${cleanString(body.agenda, 1000)}` : '',
+    cleanString(body.frontLabel, 80) ? `Frente: ${cleanString(body.frontLabel, 80)}` : '',
+    cleanString(body.frontRules, 1600) ? `Regras/treinamento da frente: ${cleanString(body.frontRules, 1600)}` : '',
+    transcript ? `Histórico real da reunião até aqui:\n${transcript}` : '',
+    'Regras duras: nunca invente cliente, valor, prazo, publicação, resultado ou tarefa concluída; status citado tem que ser o status real informado. Ideia tem que ser acionável e respeitar as regras da frente. Senha/código, gasto, publicação/mensagem externa fora das autorizações nomeadas e compromisso dependem do ok do Kaique — nesses casos a decisão deve dizer que aguarda o ok dele.',
+    'Decisões: inclua em "decisions" somente o que o Kaique pediu para fazer ou o que ficou combinado de executar agora, com responsável da mesa e título de tarefa curto e executável. Se ele só pediu ideias/opinião, decisions fica vazio. No máximo 4 decisões.',
+    'Cada fala: 1 a 3 frases curtas, naturais, próprias para ouvir em voz alta. Nada de markdown.',
+    'Responda SOMENTE com JSON válido: {"replies":[{"agentId":"ella","text":"fala"}],"decisions":[{"text":"decisão combinada","agentId":"id do responsável","taskTitle":"título curto da tarefa"}]}',
+  ].filter(Boolean).join('\n');
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 25_000);
+    const response = await fetch(NVIDIA_URL, {
+      method: 'POST', signal: controller.signal,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({
+        model: process.env.NVIDIA_MODEL || 'z-ai/glm-5.3-flash',
+        messages: [{ role: 'system', content: system }, { role: 'user', content: `Kaique disse na reunião: ${message}` }],
+        temperature: 0.55, max_tokens: 900,
+      }),
+    });
+    clearTimeout(timer);
+    if (!response.ok) return sendJson(res, 200, { configured: true, source: 'local-fallback', replies: [], decisions: [], error: `NVIDIA respondeu ${response.status}.` });
+    const data = await response.json();
+    const text = data?.choices?.[0]?.message?.content || '';
+    const match = text.match(/\{[\s\S]*\}/);
+    if (!match) return sendJson(res, 200, { configured: true, source: 'local-fallback', replies: [], decisions: [] });
+    const parsed = JSON.parse(match[0]);
+    const validIds = new Set(agents.map((a) => cleanString(a.id, 40)));
+    const replies = (Array.isArray(parsed.replies) ? parsed.replies : [])
+      .map((r) => ({ agentId: cleanString(r?.agentId, 40), text: cleanString(r?.text, 700) }))
+      .filter((r) => validIds.has(r.agentId) && r.text).slice(0, 6);
+    if (!replies.length) return sendJson(res, 200, { configured: true, source: 'local-fallback', replies: [], decisions: [] });
+    const decisions = (Array.isArray(parsed.decisions) ? parsed.decisions : [])
+      .map((d) => ({ text: cleanString(d?.text, 500), agentId: cleanString(d?.agentId, 40), taskTitle: cleanString(d?.taskTitle, 180) }))
+      .filter((d) => d.text && d.taskTitle && validIds.has(d.agentId)).slice(0, 4);
+    return sendJson(res, 200, { configured: true, source: 'nvidia', replies, decisions });
+  } catch {
+    return sendJson(res, 200, { configured: true, source: 'local-fallback', replies: [], decisions: [], error: 'Falha ao chamar a NVIDIA agora.' });
+  }
+}
+
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') return sendJson(res, 405, { error: 'Método não permitido.' });
   const session = await requireOwner(req, res);
@@ -86,6 +148,7 @@ export default async function handler(req, res) {
 
   const body = await readBody(req).catch(() => ({}));
   if (body.mode === 'voice') return handleAgentVoice(res, body);
+  if (body.mode === 'meeting') return handleMeetingBrain(res, body);
   const command = cleanString(body.command, 600);
   const agents = Array.isArray(body.agents) ? body.agents.slice(0, 40) : [];
   const context = cleanString(body.context, 1200);

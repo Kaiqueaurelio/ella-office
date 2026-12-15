@@ -28,14 +28,28 @@ function sanitizeMeeting(input) {
     ? input.participants.map((p) => cleanString(p, 60)).filter(Boolean).slice(0, 40)
     : [];
   const decisions = Array.isArray(input.decisions)
-    ? input.decisions.map((d) => cleanString(
-      typeof d === 'string' ? d : (d && d.text), 500,
-    )).filter(Boolean).slice(0, 50)
+    ? input.decisions.map((d) => (typeof d === 'string'
+      ? { text: cleanString(d, 500), agentId: '', taskId: null, taskTitle: '' }
+      : {
+        text: cleanString(d && d.text, 500),
+        agentId: cleanString(d && d.agentId, 60),
+        taskId: Number.isFinite(Number(d && d.taskId)) && Number(d.taskId) > 0 ? Number(d.taskId) : null,
+        taskTitle: cleanString(d && d.taskTitle, 200),
+      })).filter((d) => d.text).slice(0, 50)
+    : [];
+  const messages = Array.isArray(input.messages)
+    ? input.messages.map((m) => ({
+      agentId: cleanString(m && m.agentId, 60) || 'kaique',
+      name: cleanString(m && m.name, 80),
+      text: cleanString(m && m.text, 1200),
+      at: cleanString(m && m.at, 40) || new Date().toISOString(),
+      source: cleanString(m && m.source, 40),
+    })).filter((m) => m.text).slice(-200)
     : [];
   const status = ['agendada', 'em_andamento', 'concluida'].includes(input.status)
     ? input.status : 'agendada';
   return {
-    id, title, agenda, participants, decisions, status,
+    id, title, agenda, participants, decisions, messages, status,
     createdAt: cleanString(input.createdAt, 40) || new Date().toISOString(),
     startedAt: cleanString(input.startedAt, 40) || null,
     endedAt: cleanString(input.endedAt, 40) || null,
@@ -59,7 +73,7 @@ export default async function handler(req, res) {
       // Sala privada: convidado fora da reunião não vê pauta nem decisões.
       const visible = session.role === 'owner' ? meetings : meetings.map((m) => ({
         id: m.id, title: 'Reunião em andamento', status: m.status,
-        participants: m.participants, decisions: [], agenda: '',
+        participants: m.participants, decisions: [], messages: [], agenda: '',
       }));
       return sendJson(res, 200, { meetings: visible, configPending: !persisted });
     }

@@ -434,3 +434,8 @@ label { display: block; font-weight: 600; font-size: 13px; margin: 14px 0 6px; }
 }
 
 .podka-logo { display: block; width: 168px; max-width: 70%; height: auto; margin: 0 auto 14px; border-radius: 18px; background: #2b2b2b; box-shadow: 0 14px 34px rgba(0,0,0,.35); }
+
+/* Reunião ao vivo: chat da mesa */
+.meeting-chat { max-height: 38vh; }
+.meeting-chat .chat-msg { line-height: 1.45; }
+#btn-podka-test { background: #fff1e6; border-color: #f2c49b; color: #7a3a12; font-weight: 700; }

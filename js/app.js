@@ -409,6 +409,16 @@ function homePosition(agent, indexInDept) {
 
 /* ================= Status derivado das tarefas reais ================= */
 
+function agentStatusLabel(agent) {
+  const task = currentTask(agent.id);
+  const base = STATUS_INFO[agentStatus(agent.id)].label;
+  return task ? `${base} — ${task.status}: ${task.title}` : `${base} — sem tarefa aberta`;
+}
+const liveBalloons = new Map(); // agentId -> {text, until}
+function setLiveBalloon(agentId, text, ms = 9000) {
+  liveBalloons.set(agentId, { text, until: Date.now() + ms });
+}
+
 function agentStatus(agentId) {
   const mine = state.tasks.filter((t) => t.agentId === agentId && t.status !== 'concluida');
   if (mine.some((t) => t.status === 'aguardando_aprovacao')) return 'aguardando';
@@ -656,6 +666,8 @@ function syncRestVisuals(dt) {
 }
 
 function agentBalloonText(agent) {
+  const live = liveBalloons.get(agent.id);
+  if (live && live.until > Date.now()) return live.text;
   if (agent.id === 'ella' && recordingTask()) return '🎙️ Gravando o Podka com o Miguel';
   if (agent.id === 'ella' && ellaRound.current && ellaRound.phase !== 'return') {
     return `Delegando para ${ellaRound.current.agentName}: ${ellaRound.current.title}`;
@@ -2289,6 +2301,24 @@ function taskFrontLabel(task) {
   return m ? m[1].trim() : null;
 }
 
+function teleportToRoom(roomId) {
+  const room = ROOMS.find((r) => r.id === roomId);
+  if (!room) return false;
+  kaique.x = room.id === 'big-boss' ? 23 * TILE : room.id === 'area-verde' ? (room.x + 8) * TILE : (room.x + Math.floor(room.w / 2)) * TILE;
+  kaique.y = room.id === 'big-boss' ? 11 * TILE : room.id === 'area-verde' ? 45 * TILE : (room.y + room.h - 2) * TILE + 14;
+  kaique.path = [];
+  introFrame = false;
+  cameraManual = false;
+  camera.x = kaique.x; camera.y = kaique.y;
+  heartbeat();
+  return true;
+}
+function testPodkaStudio() {
+  teleportToRoom('estudio-podka');
+  openPodkaPanel();
+  toast('🎙 Você está no Estúdio Podka. Aperta “Gravar episódio” que a Ella vem com o Miguel e o NO AR acende.');
+}
+
 function openPodkaPanel() {
   currentPanel = { kind: 'podka' };
   const episodes = podkaTasks();
@@ -2304,6 +2334,9 @@ function openPodkaPanel() {
         <span class="tag ${rec ? 'warn' : 'ok'}">${rec ? '● NO AR — gravando agora' : 'Estúdio livre'}</span>
         <p style="margin:8px 0 0">Ella Ribeiro e Miguel Costa gravam aqui os episódios do <strong>Podka Podcast</strong>. A Ella tem autonomia criativa total no tema (“o podcast é teu”); cada episódio é uma tarefa real na fila dela.</p>
       </div>
+    </div>
+    <div class="row-actions" style="margin-top:0">
+      <button class="btn btn-small" id="podka-goto" type="button">📍 Ir até o Estúdio Podka</button>
     </div>
     ${configPendingNotice()}
     ${isGuest() ? '<p class="muted">Você está visitando o escritório. Gravar episódio é só do Kaique; acompanhe pelo Chat.</p>' : `
@@ -2330,6 +2363,11 @@ function openPodkaPanel() {
       </article>`).join('')
       : '<p class="muted">Nenhum episódio registrado ainda. Aperte “Gravar episódio” e a Ella vem pro estúdio com o Miguel.</p>'}
   `);
+  const gotoStudio = $('#podka-goto');
+  if (gotoStudio) gotoStudio.addEventListener('click', () => {
+    teleportToRoom('estudio-podka');
+    toast('🎙 Você chegou ao Estúdio Podka, com Ella e Miguel.');
+  });
   const form = $('#podka-form');
   if (form) form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -2949,6 +2987,232 @@ function participantsChecklistHtml(selected = new Set()) {
   }).join('');
 }
 
+
+/* ===== Reunião ao vivo: Kaique fala, mesa responde com ideias =====
+   Ella preside, agentes relevantes da frente andam até a mesa e
+   respondem um por vez no chat da reunião e por voz própria, via
+   cérebro NVIDIA do servidor. Sem NVIDIA, fallback local honesto com
+   ideias da função/frente e status real — sem inventar resultado.
+   Decisão combinada vira tarefa REAL delegada na hora. */
+const FRONT_AGENTS = {
+  podcast: ['ella', 'gabi', 'nina', 'enzo'],
+  instagram: ['leo', 'gabi', 'enzo', 'caio'],
+  vagas: ['rafa', 'lina', 'camila'],
+  whatsapp: ['bia', 'rafa', 'camila', 'paula'],
+  propostas: ['rafa', 'enzo', 'bia'],
+  apps: ['sara', 'ivo', 'pedro', 'larissa'],
+  financeiro: ['otto', 'lina', 'andre', 'renata'],
+  linkedin: ['nina', 'gabi', 'caio'],
+  geral: ['leo', 'bia', 'sara', 'otto'],
+};
+let meetingBusy = false;
+const meetingQueue = []; // Kaique pode falar no meio da rodada; entra na próxima
+
+function relevantMeetingParticipants(text) {
+  const front = detectFront(text, null);
+  const ids = ['ella', ...(FRONT_AGENTS[front.id] || FRONT_AGENTS.geral)];
+  return [...new Set(ids)].filter((id) => state.agents.some((a) => a.id === id));
+}
+function meetingFront(meeting) {
+  return detectFront(`${meeting.title} ${meeting.agenda || ''}`, null);
+}
+function appendMeetingMessage(meeting, agentId, name, text, source = '') {
+  meeting.messages = [...(meeting.messages || []), {
+    agentId, name, text, at: new Date().toISOString(), source,
+  }].slice(-200);
+}
+function seatMeetingParticipants(meeting) {
+  const seats = meetingSeats();
+  const ordered = ['ella', ...(meeting.participants || []).filter((id) => id !== 'ella')];
+  ordered.forEach((agentId, i) => {
+    const agent = state.agents.find((a) => a.id === agentId);
+    const seat = seats[i];
+    if (!agent || !seat) return;
+    resting.delete(agentId);
+    if (Math.hypot(agent.x - seat.x, agent.y - seat.y) > 24) {
+      agent.path = findPath(agent.x, agent.y, seat.x, seat.y);
+    }
+    agent.seatDir = i === 0 ? 'right' : 'down';
+  });
+}
+function localMeetingRound(meeting, text) {
+  const front = meetingFront(meeting);
+  const participants = (meeting.participants || [])
+    .map((id) => state.agents.find((a) => a.id === id)).filter(Boolean);
+  const others = participants.filter((a) => a.id !== 'ella').slice(0, 3);
+  const norm = (v) => v.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const lower = norm(text);
+  const named = others.find((a) => lower.includes(norm(a.name.split(' ')[0])));
+  const speakers = named ? [named, ...others.filter((a) => a.id !== named.id).slice(0, 2)] : others;
+  const ideas = {
+    instagram: 'Eu começaria pelo gancho dos primeiros 2 segundos e deixaria o conteúdo pronto pra você só dizer “liberado” antes de programar.',
+    vagas: 'Eu filtraria só vaga de empresa direta com salário, turno e local claros, e te mostraria as respostas padrão antes de enviar.',
+    whatsapp: 'Eu deixaria a resposta pronta só para cliente de venda com preço confirmado, e produção só depois do Pix confirmado.',
+    propostas: 'Eu montaria a proposta com valor já combinado e te mostraria destinatário e texto completo antes de qualquer envio.',
+    apps: 'Eu auditaria primeiro, corrigiria sem quebrar o que funciona e conferiria como visitante e logado antes de dizer que está no ar.',
+    financeiro: 'Eu organizaria os números só de fonte real e separaria o que precisa do seu ok antes de qualquer gasto ou compromisso.',
+    linkedin: 'Eu transformaria um projeto real do GitHub em post, sem inventar resultado, e te mandaria o link depois de publicar.',
+    podcast: 'Eu abriria o episódio com uma pergunta que provoca o Miguel e fecharia com uma sugestão prática pra quem ouve.',
+    geral: 'Eu quebraria isso em passos pequenos, faria o primeiro agora e registraria o resultado na tarefa.',
+  };
+  const replies = [{
+    agentId: 'ella',
+    text: `Entendi, Kaique. Frente ${front.label}. Vou ouvir a mesa e já deixo o que ficar combinado como tarefa de verdade.`,
+  }];
+  for (const agent of speakers) {
+    const task = currentTask(agent.id);
+    replies.push({
+      agentId: agent.id,
+      text: `${ideas[front.id] || ideas.geral} Na minha função (${agent.role}) ${task ? `estou com “${task.title}” agora, então encaixo sem atropelar.` : 'estou livre pra pegar isso.'}`,
+    });
+  }
+  const wantsExecution = /vai fazer|fazer|faz|cria|criar|prepara|preparar|resolve|resolver|cuida|cuidar|monta|montar|delega|precisa|quero que/.test(lower)
+    && !/ideia|opiniao|o que acham|o que voces acham|sugest/.test(lower);
+  const owner = named || speakers[0] || participants[0];
+  const decisions = wantsExecution && owner ? [{
+    text: `Executar o pedido do Kaique na reunião: ${text}`,
+    agentId: owner.id,
+    taskTitle: text.replace(/^(ella|kaique)[,\s:]+/i, '').slice(0, 140),
+  }] : [];
+  return { replies, decisions, source: 'local-fallback' };
+}
+async function askMeetingBrain(meeting, text) {
+  const front = meetingFront(meeting);
+  const agents = (meeting.participants || [])
+    .map((id) => state.agents.find((a) => a.id === id)).filter(Boolean)
+    .map((a) => ({
+      id: a.id, name: a.name, department: a.department,
+      role: a.role || '', status: agentStatusLabel(a),
+    }));
+  try {
+    const res = await fetch('/api/agent-brain', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mode: 'meeting', message: text, title: meeting.title, agenda: meeting.agenda || '',
+        frontLabel: front.label, frontRules: front.rules, agents,
+        history: (meeting.messages || []).slice(-16),
+      }),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data.source !== 'nvidia' || !Array.isArray(data.replies) || !data.replies.length) return null;
+    return data;
+  } catch { return null; }
+}
+async function createMeetingDecisionTasks(meeting, decisions) {
+  const front = meetingFront(meeting);
+  const created = [];
+  for (const decision of decisions || []) {
+    const agent = state.agents.find((a) => a.id === decision.agentId)
+      || state.agents.find((a) => a.id === 'ella');
+    if (!agent || !decision.taskTitle) continue;
+    const res = await createDelegatedTask({
+      title: decision.taskTitle,
+      description: `Decisão combinada na reunião ao vivo "${meeting.title}"${meeting.agenda ? ` — pauta: ${meeting.agenda}` : ''}. Decisão: ${decision.text}`,
+      agent, front, original: decision.text, priority: 'alta',
+    });
+    const record = {
+      text: decision.text, agentId: agent.id, taskTitle: decision.taskTitle,
+      taskId: res.status === 201 ? res.data.task.id : null,
+    };
+    meeting.decisions = [...(meeting.decisions || []), record];
+    if (res.status === 201) created.push({ agent, task: res.data.task });
+  }
+  return created;
+}
+async function sendMeetingMessage(meeting, rawText) {
+  const text = String(rawText || '').trim();
+  if (!text) return;
+  if (meetingBusy) {
+    // Responder no meio: a fala entra no histórico já e a mesa
+    // responde em seguida, sem perder o que o Kaique disse.
+    appendMeetingMessage(meeting, 'kaique', 'Kaique', text);
+    meetingQueue.push(text);
+    saveMeetingsLocal();
+    if (currentPanel.kind === 'meetings') openMeetingsPanel();
+    return;
+  }
+  meetingBusy = true;
+  // Pediu opinião de alguém fora da mesa pelo nome? Chama pra mesa.
+  const normName = (v) => v.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const lowerText = normName(text);
+  for (const agent of state.agents) {
+    if (agent.id === 'ella' || (meeting.participants || []).includes(agent.id)) continue;
+    if (new RegExp(`\\b${normName(agent.name.split(' ')[0])}\\b`).test(lowerText)) {
+      meeting.participants = [...(meeting.participants || []), agent.id];
+      seatMeetingParticipants(meeting);
+      toast(`${agent.name.split(' ')[0]} chamado pra mesa da reunião.`);
+    }
+  }
+  if (!meetingQueue.includes(text) || meeting.messages[meeting.messages.length - 1]?.text !== text) {
+    appendMeetingMessage(meeting, 'kaique', 'Kaique', text);
+  }
+  saveMeetingsLocal();
+  openMeetingsPanel();
+  try {
+    const brain = await askMeetingBrain(meeting, text);
+    const round = brain || localMeetingRound(meeting, text);
+    const created = await createMeetingDecisionTasks(meeting, round.decisions);
+    for (const reply of round.replies) {
+      const agent = state.agents.find((a) => a.id === reply.agentId);
+      if (!agent) continue;
+      appendMeetingMessage(meeting, agent.id, agent.name, reply.text,
+        brain ? 'nvidia' : 'local-fallback');
+      setLiveBalloon(agent.id, reply.text);
+      saveMeetingsLocal();
+      if (currentPanel.kind === 'meetings') openMeetingsPanel();
+      const voice = await speakAs(agent.id, reply.text);
+      if (voice.spoke) {
+        await new Promise((r) => setTimeout(r, Math.min(9000, 900 + reply.text.length * 55)));
+      }
+    }
+    if (created.length) {
+      const summary = created.map(({ agent, task }) =>
+        `tarefa #${task.id} para ${agent.name.split(' ')[0]}: ${task.title}`).join('; ');
+      appendMeetingMessage(meeting, 'ella', 'Ella Ribeiro',
+        `Combinado e já delegado de verdade: ${summary}. Quem recebeu já vai fazer.`, 'sistema');
+      setLiveBalloon('ella', 'Já deleguei. Vão fazer de verdade.');
+      toast(`Decisão virou tarefa real: ${summary}`);
+    }
+    saveMeetingsLocal();
+    await syncMeeting(meeting, { quiet: true });
+  } finally {
+    meetingBusy = false;
+    if (currentPanel.kind === 'meetings') openMeetingsPanel();
+    const next = meetingQueue.shift();
+    if (next && state.activeMeetingId === meeting.id) sendMeetingMessage(meeting, next);
+  }
+}
+function startLiveMeeting(text) {
+  const pedido = String(text || '').trim();
+  const front = detectFront(pedido, null);
+  const meeting = {
+    id: `reuniao-${Date.now()}`,
+    title: pedido ? `Reunião ao vivo — ${front.label}` : 'Reunião ao vivo com a Ella',
+    agenda: pedido,
+    participants: relevantMeetingParticipants(pedido),
+    decisions: [], messages: [],
+    status: 'agendada', createdAt: new Date().toISOString(),
+    startedAt: null, endedAt: null,
+  };
+  state.meetings.unshift(meeting);
+  saveMeetingsLocal();
+  syncMeeting(meeting, { quiet: true });
+  startMeeting(meeting.id);
+  const names = meeting.participants
+    .map((id) => state.agents.find((a) => a.id === id)?.name.split(' ')[0])
+    .filter(Boolean).join(', ');
+  appendMeetingMessage(meeting, 'ella', 'Ella Ribeiro',
+    `Reunião aberta, Kaique. Chamei ${names} pra mesa. ${pedido ? 'Já vou passar seu pedido pra todo mundo opinar.' : 'Me fala o pedido que a mesa dá ideias em tempo real.'}`,
+    'sistema');
+  saveMeetingsLocal();
+  syncMeeting(meeting, { quiet: true });
+  openMeetingsPanel();
+  speakAs('ella', `Reunião aberta, Kaique. Chamei a mesa da frente ${front.label}. Pode falar que a gente dá ideia em tempo real.`);
+  if (pedido) sendMeetingMessage(meeting, pedido);
+  return meeting;
+}
+
 function openMeetingsPanel() {
   currentPanel = { kind: 'meetings' };
   const active = state.meetings.find((m) => m.id === state.activeMeetingId);
@@ -2956,6 +3220,17 @@ function openMeetingsPanel() {
   openPanel('Reuniões', `
     ${configPendingNotice()}
     ${active ? activeMeetingHtml(active) : `
+      <h3>Reunião ao vivo com a Ella</h3>
+      <p class="muted">Escreve ou fala o pedido. A Ella preside, chama os agentes da frente pra mesa e todo mundo dá ideia em tempo real, por voz. O que ficar combinado vira tarefa de verdade.</p>
+      <form id="live-meeting-form">
+        <label for="live-meeting-text">Seu pedido</label>
+        <textarea id="live-meeting-text" rows="3" maxlength="1200" placeholder="Ex.: vai fazer um post novo do Instagram e preparar as legendas da semana"></textarea>
+        <div class="row-actions">
+          <button type="submit" class="btn btn-primary">▶ Começar reunião ao vivo</button>
+          <button type="button" class="btn" id="live-meeting-mic">🎤 Falar o pedido</button>
+        </div>
+        <p class="muted" id="live-meeting-status"></p>
+      </form>
       <h3>Nova reunião na Diretoria</h3>
       <p class="muted">A Ella preside, na cabeceira da mesa. Quem você marcar caminha até a Diretoria e senta ao redor da mesa.</p>
       <form id="meeting-form">
@@ -2980,12 +3255,47 @@ function openMeetingsPanel() {
           <span>${(m.participants || []).length} participantes</span>
         </div>
         ${m.agenda ? `<p class="muted">${esc(m.agenda)}</p>` : ''}
-        ${(m.decisions || []).length ? `<p><strong>Decisões:</strong></p><ul>${m.decisions.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}
+        ${(m.messages || []).length ? `<p><strong>Conversa (${m.messages.length} falas):</strong></p><div class="chat-list meeting-chat">${m.messages.map((msg) => `<div class="chat-msg ${msg.agentId === 'kaique' ? 'mine' : ''}"><small>${esc(msg.name || msg.agentId)}</small>${esc(msg.text)}</div>`).join('')}</div>` : ''}
+        ${(m.decisions || []).length ? `<p><strong>Decisões e tarefas:</strong></p><ul>${m.decisions.map((d) => `<li>${esc(typeof d === 'string' ? d : d.text)}${d && d.taskId ? ` — <strong>tarefa #${esc(d.taskId)}</strong>` : ''}</li>`).join('')}</ul>` : ''}
         ${m.status === 'agendada' ? `<div class="actions"><button class="btn btn-primary btn-small" data-start-meeting="${esc(m.id)}">Iniciar agora</button></div>` : ''}
       </article>`).join('')
       : '<p class="muted">Nenhuma reunião registrada ainda. Crie a primeira acima — nada aqui é inventado.</p>'}
   `);
 
+  const liveForm = $('#live-meeting-form');
+  if (liveForm) {
+    liveForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      startLiveMeeting($('#live-meeting-text').value);
+    });
+    const micBtn = $('#live-meeting-mic');
+    if (micBtn) micBtn.addEventListener('click', () => {
+      const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const status = $('#live-meeting-status');
+      if (!Recognition) {
+        status.textContent = 'Este navegador não suporta reconhecimento de fala. Escreve o pedido aqui que a mesa responde por voz do mesmo jeito.';
+        return;
+      }
+      const recognition = new Recognition();
+      recognition.lang = 'pt-BR';
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+      status.textContent = 'Ouvindo… pode falar o pedido.';
+      micBtn.disabled = true;
+      recognition.onresult = (event) => {
+        const transcript = event.results[0][0].transcript;
+        $('#live-meeting-text').value = transcript;
+        startLiveMeeting(transcript);
+      };
+      recognition.onerror = (event) => {
+        status.textContent = event.error === 'not-allowed'
+          ? 'Microfone não autorizado. Libere a permissão no navegador ou escreve o pedido.'
+          : 'Não consegui ouvir. Tenta de novo ou escreve o pedido.';
+      };
+      recognition.onend = () => { micBtn.disabled = false; };
+      recognition.start();
+    });
+  }
   const form = $('#meeting-form');
   if (form) {
     let startNow = true;
@@ -3001,7 +3311,7 @@ function openMeetingsPanel() {
         title: $('#meeting-title').value.trim(),
         agenda: $('#meeting-agenda').value.trim(),
         participants: ['ella', ...participants],
-        decisions: [],
+        decisions: [], messages: [],
         status: 'agendada',
         createdAt: new Date().toISOString(),
         startedAt: null,
@@ -3024,45 +3334,112 @@ function activeMeetingHtml(meeting) {
   const names = (meeting.participants || [])
     .map((id) => state.agents.find((a) => a.id === id))
     .filter(Boolean);
+  const messages = meeting.messages || [];
   return `
-    <h3>Reunião em andamento: ${esc(meeting.title)}</h3>
-    ${meeting.agenda ? `<p><strong>Pauta:</strong> ${esc(meeting.agenda)}</p>` : ''}
-    <p class="muted">Na mesa: ${names.map((a) => esc(a.name)).join(', ')}. Vá até a Diretoria para acompanhar de perto.</p>
+    <h3>🔴 Reunião ao vivo: ${esc(meeting.title)}</h3>
+    ${meeting.agenda ? `<p><strong>Pedido/pauta:</strong> ${esc(meeting.agenda)}</p>` : ''}
+    <p class="muted">Na mesa com a Ella presidindo: ${names.map((a) => esc(a.name)).join(', ')}. Fala ou escreve, pede opinião de alguém pelo nome (“Léo, o que você acha?”) e a mesa responde em tempo real, por voz.</p>
     <div class="row-actions" style="margin-top:0">
       <button id="goto-meeting" class="btn btn-small" type="button">Ir até a Diretoria</button>
+      <button id="meeting-voices" class="btn btn-small" type="button">${voicesMuted ? '🔊 Ligar vozes' : '🔇 Silenciar vozes'}</button>
     </div>
-    <h3>Decisões registradas</h3>
-    ${(meeting.decisions || []).length ? meeting.decisions.map((d, i) => `
+    <div class="chat-list meeting-chat" id="meeting-chat">
+      ${messages.length ? messages.map((msg) => `
+        <div class="chat-msg ${msg.agentId === 'kaique' ? 'mine' : ''}">
+          <small>${esc(msg.name || msg.agentId)}${msg.source === 'nvidia' ? ' · cérebro NVIDIA' : msg.source === 'local-fallback' ? ' · ideia local (sem NVIDIA agora)' : ''}</small>
+          ${esc(msg.text)}
+        </div>`).join('')
+        : '<p class="muted">A mesa está chegando. Manda o primeiro pedido aqui embaixo.</p>'}
+      ${meetingBusy ? '<div class="chat-msg"><small>Mesa</small>💬 Pensando e respondendo um por vez…</div>' : ''}
+    </div>
+    <form id="meeting-live-form">
+      <label for="meeting-live-text">Falar com a mesa</label>
+      <textarea id="meeting-live-text" rows="2" maxlength="1200" placeholder="Ex.: vai fazer isso e aquilo — o que vocês acham? Léo, sua opinião?"></textarea>
+      <div class="row-actions">
+        <button type="submit" class="btn btn-primary">Enviar pra mesa</button>
+        <button type="button" class="btn" id="meeting-live-mic">🎤 Falar</button>
+      </div>
+      <p class="muted" id="meeting-live-status"></p>
+    </form>
+    <h3>Decisões e tarefas criadas</h3>
+    ${(meeting.decisions || []).length ? meeting.decisions.map((d, i) => {
+      const decision = typeof d === 'string' ? { text: d } : d;
+      const owner = state.agents.find((a) => a.id === decision.agentId);
+      return `
       <article class="task-card">
-        <strong>${esc(d)}</strong>
-        <div class="actions">
-          <select data-decision-agent="${i}" aria-label="Responsável pela tarefa">
-            ${names.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}
-          </select>
-          <button class="btn btn-small" type="button" data-decision-task="${i}">Virar tarefa</button>
+        <strong>${esc(decision.text)}</strong>
+        <div class="meta">
+          ${owner ? `<span>Responsável: ${esc(owner.name)}</span>` : ''}
+          ${decision.taskId ? `<span class="tag ok">Tarefa #${esc(decision.taskId)} delegada</span>` : '<span class="tag warn">Ainda não virou tarefa</span>'}
         </div>
-      </article>`).join('')
-      : '<p class="muted">Nenhuma decisão registrada ainda.</p>'}
+        ${decision.taskId ? '' : `<div class="actions">
+          <select data-decision-agent="${i}" aria-label="Responsável pela tarefa">
+            ${names.map((a) => `<option value="${esc(a.id)}" ${decision.agentId === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}
+          </select>
+          <button class="btn btn-small" type="button" data-decision-task="${i}">Virar tarefa agora</button>
+        </div>`}
+      </article>`;
+    }).join('')
+      : '<p class="muted">Nenhuma decisão ainda. Quando você mandar fazer, a decisão vira tarefa real delegada na hora.</p>'}
     <form id="decision-form">
-      <label for="decision-text">Nova decisão</label>
+      <label for="decision-text">Registrar decisão manual</label>
       <input id="decision-text" type="text" required maxlength="500" placeholder="O que ficou decidido?">
       <button type="submit" class="btn btn-block">Registrar decisão</button>
     </form>
-    <button id="end-meeting" class="btn btn-primary btn-block" type="button">Concluir reunião (todos voltam às mesas)</button>
+    <button id="end-meeting" class="btn btn-primary btn-block" type="button">Encerrar reunião (todos voltam às mesas)</button>
   `;
 }
 
 function bindActiveMeeting(meeting) {
   if (!meeting) return;
+  const chat = $('#meeting-chat');
+  if (chat) chat.scrollTop = chat.scrollHeight;
   const gotoBtn = $('#goto-meeting');
   if (gotoBtn) gotoBtn.addEventListener('click', () => { closePanel(); goToAgent('ella', false); });
+  const voicesBtn = $('#meeting-voices');
+  if (voicesBtn) voicesBtn.addEventListener('click', () => { toggleVoicesMuted(); openMeetingsPanel(); });
+  const liveForm = $('#meeting-live-form');
+  if (liveForm) {
+    liveForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = $('#meeting-live-text').value.trim();
+      if (text) sendMeetingMessage(meeting, text);
+    });
+    const micBtn = $('#meeting-live-mic');
+    if (micBtn) micBtn.addEventListener('click', () => {
+      const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const status = $('#meeting-live-status');
+      if (!Recognition) {
+        status.textContent = 'Este navegador não suporta reconhecimento de fala. Escreve aqui que a mesa responde por voz do mesmo jeito.';
+        return;
+      }
+      const recognition = new Recognition();
+      recognition.lang = 'pt-BR';
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+      status.textContent = 'Ouvindo… pode falar com a mesa.';
+      micBtn.disabled = true;
+      recognition.onresult = (event) => {
+        const transcript = event.results[0][0].transcript;
+        $('#meeting-live-text').value = transcript;
+        sendMeetingMessage(meeting, transcript);
+      };
+      recognition.onerror = (event) => {
+        status.textContent = event.error === 'not-allowed'
+          ? 'Microfone não autorizado. Libere a permissão no navegador ou escreve aqui.'
+          : 'Não consegui ouvir. Tenta de novo ou escreve aqui.';
+      };
+      recognition.onend = () => { micBtn.disabled = false; };
+      recognition.start();
+    });
+  }
   const form = $('#decision-form');
   if (form) {
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const text = $('#decision-text').value.trim();
       if (!text) return;
-      meeting.decisions = [...(meeting.decisions || []), text];
+      meeting.decisions = [...(meeting.decisions || []), { text, agentId: 'ella', taskId: null, taskTitle: text }];
       saveMeetingsLocal();
       await syncMeeting(meeting, { quiet: true });
       openMeetingsPanel();
@@ -3073,27 +3450,20 @@ function bindActiveMeeting(meeting) {
       const i = Number(btn.dataset.decisionTask);
       const select = document.querySelector(`[data-decision-agent="${i}"]`);
       const agent = state.agents.find((a) => a.id === (select ? select.value : 'ella'));
+      const decision = typeof meeting.decisions[i] === 'string'
+        ? { text: meeting.decisions[i], taskTitle: meeting.decisions[i] }
+        : meeting.decisions[i];
       btn.disabled = true;
-      const res = await api('/api/tasks', {
-        method: 'POST',
-        body: JSON.stringify({
-          title: meeting.decisions[i],
-          description: `Decisão da reunião "${meeting.title}"${meeting.agenda ? ` — pauta: ${meeting.agenda}` : ''}`,
-          priority: 'media',
-          agentId: agent.id,
-          agentName: agent.name,
-          department: agent.department,
-        }),
-      });
-      if (res.status === 201) {
-        toast(`Decisão virou tarefa para ${agent.name.split(' ')[0]} (Issue #${res.data.task.id}).`);
-        await refreshTasks();
-      } else if (res.data.error === 'config_pending') {
-        toast('A tarefa NÃO foi salva: armazenamento do servidor não configurado.', 'error');
-      } else {
-        toast(res.data.message || 'Não consegui criar a tarefa.', 'error');
-      }
-      btn.disabled = false;
+      const created = await createMeetingDecisionTasks(meeting, [{
+        text: decision.text, agentId: agent.id, taskTitle: decision.taskTitle || decision.text,
+      }]);
+      // A conversão manual substitui o registro pendente pelo registro com tarefa.
+      meeting.decisions.splice(i, 1);
+      saveMeetingsLocal();
+      await syncMeeting(meeting, { quiet: true });
+      if (created.length) toast(`Decisão virou tarefa para ${agent.name.split(' ')[0]} (tarefa #${created[0].task.id}). Já vai fazer.`);
+      else toast('Não consegui criar a tarefa agora.', 'error');
+      openMeetingsPanel();
     });
   });
   const endBtn = $('#end-meeting');
@@ -3110,15 +3480,7 @@ function startMeeting(meetingId) {
   saveMeetingsLocal();
   syncMeeting(meeting, { quiet: true });
 
-  const seats = meetingSeats();
-  const ordered = ['ella', ...meeting.participants.filter((id) => id !== 'ella')];
-  ordered.forEach((agentId, i) => {
-    const agent = state.agents.find((a) => a.id === agentId);
-    const seat = seats[i];
-    if (!agent || !seat) return;
-    agent.path = findPath(agent.x, agent.y, seat.x, seat.y);
-    agent.seatDir = i === 0 ? 'right' : (seat.y < (roomByDept.Diretoria.y + 6) * TILE ? 'down' : 'up');
-  });
+  seatMeetingParticipants(meeting);
   $('#kaique-status').value = 'em_reuniao';
   writeLocal(LS.status, 'em_reuniao');
   toast(`Reunião "${meeting.title}" começou: todo mundo a caminho da Diretoria.`);
@@ -3141,6 +3503,13 @@ function endMeeting(meetingId) {
   }
   $('#kaique-status').value = 'disponivel';
   writeLocal(LS.status, 'disponivel');
+  const taskCount = (meeting.decisions || []).filter((d) => d && d.taskId).length;
+  appendMeetingMessage(meeting, 'ella', 'Ella Ribeiro',
+    `Reunião encerrada, Kaique. ${taskCount ? `${taskCount} decisão(ões) viraram tarefa real e já estão com os responsáveis.` : 'Nenhuma tarefa foi criada nesta reunião.'} Histórico salvo aqui no painel.`,
+    'sistema');
+  saveMeetingsLocal();
+  syncMeeting(meeting, { quiet: true });
+  speakAs('ella', `Reunião encerrada, Kaique. ${taskCount ? `${taskCount} tarefas já delegadas e andando.` : 'Histórico salvo.'}`);
   toast('Reunião concluída. Todo mundo voltando às mesas.');
   openMeetingsPanel();
 }
@@ -3152,6 +3521,8 @@ function bindHud() {
   $('#btn-tasks').addEventListener('click', openTasksPanel);
   $('#btn-approvals').addEventListener('click', openApprovalsPanel);
   $('#btn-meetings').addEventListener('click', openMeetingsPanel);
+  const podkaTestBtn = $('#btn-podka-test');
+  if (podkaTestBtn) podkaTestBtn.addEventListener('click', testPodkaStudio);
   $('#btn-new-agent').addEventListener('click', () => openAgentForm());
   $('#btn-participants').addEventListener('click', openParticipantsPanel);
   $('#btn-chat').addEventListener('click', () => openChatPanel());
@@ -3594,16 +3965,8 @@ function openRoomsPanel() {
   });
   $('#panel-body').querySelectorAll('[data-teleport]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const room = ROOMS.find((r) => r.id === btn.dataset.teleport);
-      if (!room) return;
-      kaique.x = room.id === 'big-boss' ? 23 * TILE : room.id === 'area-verde' ? (room.x + 8) * TILE : (room.x + Math.floor(room.w / 2)) * TILE;
-      kaique.y = room.id === 'big-boss' ? 11 * TILE : room.id === 'area-verde' ? 45 * TILE : (room.y + room.h - 2) * TILE + 14;
-      kaique.path = [];
-      introFrame = false;
-      cameraManual = false;
-      camera.x = kaique.x; camera.y = kaique.y;
+      if (!teleportToRoom(btn.dataset.teleport)) return;
       closePanel();
-      heartbeat();
     });
   });
   $('#panel-body').querySelectorAll('[data-follow]').forEach((btn) => {
