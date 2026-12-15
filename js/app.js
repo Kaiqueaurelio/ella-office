@@ -51,6 +51,7 @@ const state = {
   chatSince: 0,
   chatUnread: 0,
   followId: null,
+  tileworkUrl: null,
 };
 
 const kaique = {
@@ -2107,6 +2108,10 @@ async function loadOfficeData() {
   $('#config-note').textContent = state.configPending
     ? 'Configuração pendente: armazenamento do servidor não configurado — tarefas ainda não salvam.'
     : '';
+  state.tileworkUrl = configRes.ok && typeof configRes.data.tileworkUrl === 'string'
+    ? configRes.data.tileworkUrl : null;
+  const tileworkBtn = $('#btn-tilework');
+  if (tileworkBtn) tileworkBtn.hidden = !state.tileworkUrl;
 
   const serverMeetings = meetingsRes.ok && Array.isArray(meetingsRes.data.meetings)
     ? meetingsRes.data.meetings : [];
@@ -3954,6 +3959,10 @@ function bindHud() {
   $('#btn-rooms').addEventListener('click', openRoomsPanel);
   $('#btn-invites').addEventListener('click', openInvitesPanel);
   $('#btn-objects').addEventListener('click', () => openObjectsPanel());
+  const tileworkBtn = $('#btn-tilework');
+  if (tileworkBtn) tileworkBtn.addEventListener('click', () => {
+    if (state.tileworkUrl) window.open(state.tileworkUrl, '_blank', 'noopener,noreferrer');
+  });
   const cmdBtn = $('#btn-command');
   if (cmdBtn) cmdBtn.addEventListener('click', () => openVoiceCommandPanel());
   const bigMic = $('#btn-mic-big');
