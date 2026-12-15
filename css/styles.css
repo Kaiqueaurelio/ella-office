@@ -692,3 +692,29 @@ html.is-standalone .topbar { padding-top: calc(10px + var(--safe-top)); }
   html.is-phone .brand-text { display: flex; }
   html.is-phone .search-box { max-width: 340px; margin-left: auto; }
 }
+
+/* ---------- Visão 3D leve, pedido, ideias e entregas ---------- */
+#btn-view3d[aria-pressed="true"] { background: var(--navy); color: #fff; border-color: var(--navy); }
+html.view-3d #minimap { opacity: .45; }
+html.view-3d #minimap:hover, html.view-3d #minimap:active { opacity: 1; }
+.idea-card, .delivery-card {
+  border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 12px; margin: 0 0 12px; background: #fbfcfe;
+}
+.idea-card .meta, .delivery-card .meta {
+  display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+  color: var(--muted); font-size: 12.5px; margin: 6px 0;
+}
+.idea-card .actions, .delivery-card .actions {
+  display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px;
+}
+.delivery-grid { display: grid; grid-template-columns: 1fr; gap: 0; }
+.delivery-media {
+  width: 100%; max-height: 320px; object-fit: contain;
+  border-radius: 10px; background: #eef3e6; margin-bottom: 8px;
+}
+video.delivery-media { background: #000; }
+@media (min-width: 721px) {
+  .delivery-grid { grid-template-columns: 1fr 1fr; gap: 12px; }
+  .delivery-grid .delivery-card { margin-bottom: 0; }
+}

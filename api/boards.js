@@ -11,6 +11,7 @@ const FALLBACK = {
   whiteboard: { text: '', strokes: [], meetingId: null, updatedAt: null, rev: 0 },
   notices: '',
   posts: [],
+  ideas: [],
   links: {
     instagram: 'https://www.instagram.com/decode.analytics',
     whatsapp: 'https://wa.me/5511954749920',
@@ -64,6 +65,19 @@ function sanitizeBoards(body, current) {
     };
   }
   if (typeof body.notices === 'string') next.notices = cleanString(body.notices, 4000);
+  if (Array.isArray(body.ideas)) {
+    next.ideas = body.ideas.slice(-120).map((idea) => ({
+      id: cleanString(idea.id, 80) || `idea-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      title: cleanString(idea.title, 160),
+      detail: cleanString(idea.detail, 2000),
+      author: cleanString(idea.author, 60) || 'Kaique',
+      at: cleanString(idea.at, 40) || new Date().toISOString(),
+      status: ['nova', 'em_analise', 'virando_tarefa', 'arquivada'].includes(idea.status)
+        ? idea.status : 'nova',
+      taskId: Number.isInteger(Number(idea.taskId)) && Number(idea.taskId) > 0
+        ? Number(idea.taskId) : null,
+    })).filter((idea) => idea.title);
+  }
   if (Array.isArray(body.posts)) {
     next.posts = body.posts.slice(0, 60).map((post) => ({
       id: cleanString(post.id, 40) || `post-${Date.now()}`,
@@ -94,6 +108,8 @@ export default async function handler(req, res) {
       if (session.role === 'guest' && visible.whiteboard.meetingId) {
         visible.whiteboard = { text: '', strokes: [], meetingId: null, rev: 0, private: true };
       }
+      // Quadro de Ideias é interno da Decode: convidado não recebe.
+      if (session.role === 'guest') visible.ideas = [];
       return sendJson(res, 200, { boards: visible, configPending: !persisted });
     }
     if (req.method !== 'POST') return sendJson(res, 405, { error: 'method_not_allowed' });

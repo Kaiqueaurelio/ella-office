@@ -6,7 +6,7 @@
 <title>Ella Office — Escritório de IA da Decode</title>
 <meta name="description" content="Ella Office — escritório virtual open source para equipes de agentes de IA. Instância da Decode Analytics: ande pelo mapa, fale com os agentes e delegue tarefas reais.">
 <link rel="icon" type="image/svg+xml" href="/icon.svg">
-<link rel="stylesheet" href="/css/styles.css?v=20261215c">
+<link rel="stylesheet" href="/css/styles.css?v=20261215d">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b1e3a">
 <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png">
@@ -182,6 +182,10 @@
       </div>
     </div>
     <nav class="bottom-actions">
+      <button id="btn-order" class="btn btn-primary" type="button" title="Pedir algo para a equipe: vira tarefa real delegada na fila">📋 Fazer um pedido para a equipe</button>
+      <button id="btn-view3d" class="btn" type="button" aria-pressed="false" title="Ver o escritório em 3D isométrico leve, com status e etapa reais (tecla 3)">🧊 Visão 3D</button>
+      <button id="btn-ideas" class="btn" type="button" title="Quadro de Ideias salvo no escritório">💡 Ideias</button>
+      <button id="btn-gallery" class="btn" type="button" title="Artes e entregas reais registradas nas tarefas">🖼 Entregas</button>
       <button id="btn-live" class="btn" type="button" title="Ver e ouvir o que cada agente está fazendo de verdade agora">🔴 Ao vivo</button>
       <button id="btn-tasks" class="btn" type="button">Tarefas</button>
       <button id="btn-approvals" class="btn" type="button">Aprovações <span id="approvals-count" class="badge" hidden>0</span></button>
@@ -207,11 +211,11 @@
   </footer>
 </div>
 
-<script src="/js/ella-avatar.js?v=20261215c"></script>
-<script src="/js/characters.js?v=20261215c"></script>
+<script src="/js/ella-avatar.js?v=20261215d"></script>
+<script src="/js/characters.js?v=20261215d"></script>
 <script>document.getElementById("kaique-hud-avatar").src = (window.CHAR_AVATARS || {}).kaique || "";</script>
 <script>document.querySelectorAll("[data-ella-avatar]").forEach((img) => { img.src = window.ELLA_AVATAR_DATA_URI; });</script>
-<script type="module" src="/js/app.js?v=20261215c"></script>
+<script type="module" src="/js/app.js?v=20261215d"></script>
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));

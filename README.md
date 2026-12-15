@@ -236,6 +236,33 @@ scrypt dela. Não existe senha padrão nem senha no código.
   `{id, status:"concluida", result:"...", resultUrl:"...", audioUrl:"..."}`
   ao concluir com prova.
 
+- **Visão 3D leve (isométrica)**: botão **🧊 Visão 3D** (teclas `3`/`2`)
+  alterna o mapa para uma projeção isométrica própria em canvas — sem
+  biblioteca 3D e sem custo — sobre o mesmo estado real: salas, mesas,
+  agentes nas posições reais, plaquinha de status e, para quem tem
+  tarefa, status + título + etapa registrada. Clicar/tocar num agente
+  abre o painel e o chat dele; arrastar move a câmera, rodinha/pinça e
+  botões `+`/`−` dão zoom. O padrão continua 2D, a escolha fica salva
+  neste aparelho e no celular o 3D abre aproximado nas salas do norte
+  (modo leve, desligável a qualquer momento).
+- **Fazer um pedido para a equipe**: botão **📋 Fazer um pedido para a
+  equipe** abre o formulário (o que precisa, detalhes, tipo, para quem,
+  prioridade e prazo opcional). O pedido vira **tarefa real na fila**,
+  delegada para a Ella distribuir, para quem estiver livre no
+  departamento ou para um agente específico; a tela de status mostra
+  responsável, status e etapa registrados, com atalho para perguntar o
+  status no chat 1:1 com o responsável.
+- **Quadro de Ideias**: botão **💡 Ideias** (também em Objetos) guarda
+  ideias de forma persistente no armazenamento de quadros, com status
+  (nova/em análise/virando tarefa/arquivada). **Virar pedido para a
+  equipe** cria a tarefa real a partir da ideia e liga os dois registros.
+  Convidado não recebe o quadro.
+- **Entregas da equipe (galeria)**: botão **🖼 Entregas** mostra só o
+  que a fila registrou nas tarefas — arte, vídeo, áudio, link de prova
+  ou resultado em texto — agrupado em entregas de hoje e anteriores,
+  com filtro por tipo. Sem registro, a galeria fica vazia e diz isso:
+  nenhuma arte é inventada.
+
 ## Limites honestos
 
 - **Sem vídeo.** Voz por proximidade (WebRTC entre pessoas reais presentes,

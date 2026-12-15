@@ -16,6 +16,7 @@ const LS = {
   meetings: 'decode-office:meetings',
   voicesMuted: 'decode-office:voices-muted',
   directChats: 'decode-office:direct-chats',
+  viewMode: 'decode-office:view-mode',
 };
 const STATUS_INFO = {
   livre: { label: 'Livre', color: '#2e9e5b' },
@@ -69,6 +70,9 @@ const camera = { x: kaique.x, y: kaique.y, zoom: 1 };
 // celular. Sai do enquadramento no primeiro movimento/teleporte/zoom.
 let introFrame = true;
 let cameraManual = false; // pan arrastando o mapa no computador
+// Visão 3D leve (isométrica): padrão 2D, desligável, escolha salva.
+let viewMode = readLocal(LS.viewMode, '2d') === '3d' ? '3d' : '2d';
+const ISO = { zoom: 1, panX: 0, panY: 0, hits: [] };
 function frameInitial() {
   const rect = canvas.parentElement.getBoundingClientRect();
   if (!rect.width || !rect.height) return;
@@ -1613,7 +1617,327 @@ function drawBalloon(x, y, text) {
   ctx.fillText(text, x, y - 9 * bs, w - 12 * bs);
 }
 
+/* ================= Visão 3D leve (isométrica, própria) =================
+   Camada de visualização sobre o MESMO estado real do mapa 2D:
+   agentes nas posições/mesas reais, status e etapa vindos das tarefas
+   registradas. Implementação própria em canvas 2D com projeção
+   isométrica — sem biblioteca, sem código de terceiros, sem simulação.
+   Desligável (botão Visão 3D / teclas 2 e 3); padrão continua 2D e a
+   escolha fica salva neste aparelho. No celular é o modo leve: mesmos
+   sprites já carregados, sem textura nova e com descarte fora da tela. */
+
+function shadeColor(hex, factor) {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex || '');
+  if (!m) return hex || '#cccccc';
+  const n = parseInt(m[1], 16);
+  const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+    .map((v) => Math.min(255, Math.max(0, Math.round(v * factor))));
+  return `rgb(${ch[0]},${ch[1]},${ch[2]})`;
+}
+
+function updateViewButton() {
+  const btn = $('#btn-view3d');
+  const on = viewMode === '3d';
+  document.documentElement.classList.toggle('view-3d', on);
+  if (!btn) return;
+  btn.setAttribute('aria-pressed', String(on));
+  btn.textContent = on ? '🧊 3D ligado — voltar ao 2D' : '🧊 Visão 3D';
+  btn.title = on
+    ? 'Voltar para o mapa 2D (tecla 2)'
+    : 'Ver o escritório em 3D isométrico leve, com status e etapa reais (tecla 3)';
+  canvas.setAttribute('aria-label', on
+    ? 'Escritório em 3D isométrico. Arraste para mover, pinça ou rodinha para zoom, clique num agente para abrir o painel e o chat dele.'
+    : 'Mapa do escritório. Use WASD ou as setas para andar, E para falar com quem estiver perto.');
+}
+
+function setViewMode(mode, announce = true) {
+  viewMode = mode === '3d' ? '3d' : '2d';
+  writeLocal(LS.viewMode, viewMode);
+  updateViewButton();
+  if (announce) {
+    toast(viewMode === '3d'
+      ? '🧊 Visão 3D leve ligada: agentes, mesas, status e etapa reais. Clique num agente para falar com ele; arraste/pinça para navegar.'
+      : 'Mapa 2D de volta.');
+  }
+}
+
+function toggleViewMode() {
+  setViewMode(viewMode === '3d' ? '2d' : '3d');
+}
+
+function isoQuad(points, fill) {
+  ctx.beginPath();
+  points.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+  ctx.closePath();
+  ctx.fillStyle = fill;
+  ctx.fill();
+}
+
+// Caixa isométrica a partir de um retângulo do mundo (px) e altura z.
+function isoBox(proj, x, y, w, h, z, colors) {
+  const a = proj(x, y, 0); const b = proj(x + w, y, 0);
+  const c = proj(x + w, y + h, 0); const d = proj(x, y + h, 0);
+  const aT = proj(x, y, z); const bT = proj(x + w, y, z);
+  const cT = proj(x + w, y + h, z); const dT = proj(x, y + h, z);
+  isoQuad([d, c, cT, dT], colors.left);   // face sul
+  isoQuad([b, c, cT, bT], colors.right);  // face leste
+  isoQuad([aT, bT, cT, dT], colors.top);  // tampo
+  return { aT, bT, cT, dT };
+}
+
+const ISO_FURNITURE = {
+  desk: { z: 26, top: '#a06a3c', left: '#7c4f27', right: '#8a5a33' },
+  'boss-desk': { z: 28, top: '#8a5a33', left: '#5f3c1e', right: '#6e4525' },
+  'meeting-table': { z: 24, top: '#8a5a33', left: '#5f3c1e', right: '#6e4525' },
+  'podcast-table': { z: 24, top: '#4b3566', left: '#2e1f42', right: '#3b2a4d' },
+  'copa-table': { z: 24, top: '#c9a06c', left: '#9a7648', right: '#b08954' },
+  'game-table': { z: 24, top: '#2e7d5b', left: '#1d5440', right: '#256b4d' },
+  counter: { z: 34, top: '#16345f', left: '#0b1e3a', right: '#12294d' },
+  sofa: { z: 20, top: '#7d8fb3', left: '#55688c', right: '#677ba3' },
+  puff: { z: 16, top: '#b388c7', left: '#8a639e', right: '#9d76b3' },
+  bench: { z: 16, top: '#a98a68', left: '#7d6547', right: '#937856' },
+  hammock: { z: 14, top: '#e8b4b8', left: '#c48a90', right: '#d69ea3' },
+  shelf: { z: 56, top: '#9a7648', left: '#6e5230', right: '#7d5f3a' },
+  fridge: { z: 58, top: '#e8edf5', left: '#b9c4d6', right: '#cfd9e8' },
+  board: { z: 48, top: '#ffffff', left: '#c9d4e8', right: '#dde6f2' },
+  tv: { z: 46, top: '#17233b', left: '#0b1e3a', right: '#12294d' },
+  acoustic: { z: 44, top: '#5b4370', left: '#3b2a4d', right: '#4b3566' },
+  coffee: { z: 32, top: '#6e4525', left: '#4a2d16', right: '#5c3a1f' },
+};
+
+function isoPlate(x, y, name, status) {
+  ctx.font = '700 11px "Segoe UI", Arial, sans-serif';
+  const w = ctx.measureText(name).width + (status ? 28 : 18);
+  ctx.fillStyle = 'rgba(11,30,58,.88)';
+  ctx.beginPath(); ctx.roundRect(x - w / 2, y - 18, w, 18, 9); ctx.fill();
+  if (status && STATUS_INFO[status]) {
+    ctx.fillStyle = STATUS_INFO[status].color;
+    ctx.beginPath(); ctx.arc(x - w / 2 + 10, y - 9, 4, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'left';
+  ctx.fillText(name, x - w / 2 + (status ? 18 : 9), y - 5.5);
+}
+
+// Plaquinha da tarefa real: status + título + etapa registrada.
+// Sem tarefa ou sem etapa gravada, diz isso — nunca inventa passo.
+function isoTaskPill(x, y, task) {
+  if (!task) return;
+  const step = taskCurrentStep(task);
+  const line1 = `${TASK_STATUS[task.status] || task.status} · ${task.title}`;
+  const line2 = step ? `Etapa: ${step}` : 'Sem etapa registrada ainda';
+  ctx.font = '600 10px "Segoe UI", Arial, sans-serif';
+  const maxW = Math.min(230, canvas.width / Number(canvas.dataset.dpr || 1) - 24);
+  const w = Math.min(maxW, Math.max(ctx.measureText(line1).width, ctx.measureText(line2).width) + 18);
+  const clip = (text) => {
+    let t = text;
+    while (t.length > 4 && ctx.measureText(t).width > w - 16) t = t.slice(0, -2);
+    return t === text ? t : `${t.trimEnd()}…`;
+  };
+  ctx.fillStyle = 'rgba(255,255,255,.95)';
+  ctx.strokeStyle = 'rgba(11,30,58,.25)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.roundRect(x - w / 2, y - 34, w, 32, 8); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#17233b';
+  ctx.textAlign = 'center';
+  ctx.fillText(clip(line1), x, y - 21);
+  ctx.fillStyle = '#5b6b87';
+  ctx.fillText(clip(line2), x, y - 8);
+}
+
+function render3D() {
+  const dpr = Number(canvas.dataset.dpr || 1);
+  const stageW = canvas.width / dpr;
+  const stageH = canvas.height / dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+
+  // Fundo e chão do prédio.
+  const bg = ctx.createLinearGradient(0, 0, 0, stageH);
+  bg.addColorStop(0, '#1b3357');
+  bg.addColorStop(1, '#101f38');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, stageW, stageH);
+
+  const worldW = WORLD_W * TILE;
+  const worldH = WORLD_H * TILE;
+  const isoW = (worldW + worldH) * 0.866;
+  const isoH = (worldW + worldH) * 0.5;
+  // Celular: abre já aproximado nas salas do norte (visão geral
+  // ficaria pequena demais); arrastar/pinça continuam livres.
+  if (document.documentElement.classList.contains('is-phone') && !ISO.framed) {
+    ISO.framed = true;
+    if (ISO.zoom === 1) { ISO.zoom = 2.05; ISO.panY = stageH * 0.06; }
+  }
+  const fit = Math.min(stageW / isoW, (stageH - 56) / isoH) * 0.99;
+  const s = fit * ISO.zoom;
+  const ox = stageW / 2 - ((worldW - worldH) / 2) * 0.866 * s + ISO.panX;
+  const oy = Math.max(30, (stageH - isoH * s) / 2) + ISO.panY;
+  const proj = (x, y, z = 0) => ({
+    x: ox + (x - y) * 0.866 * s,
+    y: oy + (x + y) * 0.5 * s - z * s,
+  });
+  const onScreen = (p, margin = 90) => p.x > -margin && p.x < stageW + margin
+    && p.y > -margin && p.y < stageH + margin;
+  const phone = document.documentElement.classList.contains('is-phone');
+  const wallZ = phone ? 44 : 58;
+
+  // Laje do escritório inteiro (corredores).
+  isoBox(proj, 0, 0, worldW, worldH, 10,
+    { top: '#dfe6f2', left: '#aebdd4', right: '#c3d0e4' });
+
+  // Salas: piso na cor do tapete real + paredes de fundo (norte/oeste)
+  // e mureta baixa na frente, para enxergar quem está dentro.
+  const roomsByDepth = [...ROOMS].sort((a, b) => (a.x + a.y) - (b.x + b.y));
+  for (const room of roomsByDepth) {
+    const x = room.x * TILE; const y = room.y * TILE;
+    const w = room.w * TILE; const h = room.h * TILE;
+    const center = proj(x + w / 2, y + h / 2, 0);
+    if (!onScreen(center, Math.max(w, h) * s)) continue;
+    isoQuad([proj(x, y, 10), proj(x + w, y, 10), proj(x + w, y + h, 10), proj(x, y + h, 10)],
+      room.outdoor ? '#5d9455' : shadeColor(room.rug, 1.12));
+    if (!room.outdoor) {
+      // Parede norte e parede oeste (fundo da sala).
+      isoQuad([proj(x, y, 10), proj(x + w, y, 10), proj(x + w, y, wallZ), proj(x, y, wallZ)],
+        shadeColor(room.rug, 0.72));
+      isoQuad([proj(x, y, 10), proj(x, y + h, 10), proj(x, y + h, wallZ), proj(x, y, wallZ)],
+        shadeColor(room.rug, 0.58));
+      // Muretas sul/leste baixas: delimitam sem esconder os agentes.
+      isoQuad([proj(x, y + h, 10), proj(x + w, y + h, 10), proj(x + w, y + h, 22), proj(x, y + h, 22)],
+        shadeColor(room.rug, 0.85));
+      isoQuad([proj(x + w, y, 10), proj(x + w, y + h, 10), proj(x + w, y + h, 22), proj(x + w, y, 22)],
+        shadeColor(room.rug, 0.78));
+    }
+    // Placa da sala no canto de fundo.
+    const label = proj(x + TILE * 0.6, y + TILE * 0.6, wallZ);
+    ctx.font = '800 10px "Segoe UI", Arial, sans-serif';
+    const labelW = ctx.measureText(room.name.toUpperCase()).width + 14;
+    ctx.fillStyle = 'rgba(11,30,58,.9)';
+    ctx.beginPath(); ctx.roundRect(label.x - 4, label.y - 20, labelW, 16, 5); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'left';
+    ctx.fillText(room.name.toUpperCase(), label.x + 3, label.y - 8.5);
+  }
+
+  // Móveis e pessoas ordenados por profundidade (x + y).
+  const spriteH = Math.min(150, Math.max(26, 250 * s));
+  const drawables = [];
+  for (const f of furniture) {
+    const cx = (f.x + f.w / 2) * TILE;
+    const cy = (f.y + f.h / 2) * TILE;
+    drawables.push({
+      depth: cx + cy,
+      draw: () => {
+        const p = proj(cx, cy, 0);
+        if (!onScreen(p)) return;
+        if (f.type === 'plant' || f.type === 'tree') {
+          const base = proj(cx, cy, 10);
+          ctx.strokeStyle = '#5c3a1f';
+          ctx.lineWidth = Math.max(2, 5 * s);
+          ctx.beginPath(); ctx.moveTo(base.x, base.y); ctx.lineTo(base.x, base.y - 34 * s - 8); ctx.stroke();
+          ctx.fillStyle = f.type === 'tree' ? '#2e7d46' : '#3f9e5f';
+          ctx.beginPath();
+          ctx.arc(base.x, base.y - 44 * s - 12, Math.max(7, 30 * s), 0, Math.PI * 2);
+          ctx.fill();
+          return;
+        }
+        if (f.type === 'lamp' || f.type === 'ringlight' || f.type === 'camera') {
+          const base = proj(cx, cy, 10);
+          ctx.strokeStyle = '#24365c';
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(base.x, base.y); ctx.lineTo(base.x, base.y - 30 * s - 6); ctx.stroke();
+          ctx.fillStyle = f.type === 'lamp' ? '#ffd98a' : '#17233b';
+          ctx.beginPath(); ctx.arc(base.x, base.y - 34 * s - 8, Math.max(3, 9 * s), 0, Math.PI * 2); ctx.fill();
+          return;
+        }
+        const style = ISO_FURNITURE[f.type]
+          || { z: 20, top: '#c9d4e8', left: '#93a5c2', right: '#aebdd4' };
+        const top = isoBox(proj, f.x * TILE + 3, f.y * TILE + 3,
+          f.w * TILE - 6, f.h * TILE - 6, style.z, style);
+        // Monitor aceso nas mesas de trabalho, como no 2D.
+        if (f.type === 'desk' || f.type === 'boss-desk') {
+          const mx = (top.aT.x + top.bT.x) / 2;
+          const my = (top.aT.y + top.bT.y) / 2;
+          const mw = Math.max(10, 34 * s);
+          ctx.fillStyle = '#17233b';
+          ctx.beginPath(); ctx.roundRect(mx - mw / 2, my - mw * 0.72, mw, mw * 0.62, 2); ctx.fill();
+          ctx.fillStyle = '#7dd7f0';
+          ctx.fillRect(mx - mw / 2 + 2, my - mw * 0.72 + 2, mw - 4, mw * 0.62 - 4);
+        }
+      },
+    });
+  }
+
+  ISO.hits = [];
+  const addPerson = (entity, id, name, status, task, appearance) => {
+    drawables.push({
+      depth: entity.x + entity.y + 1,
+      draw: () => {
+        const feet = proj(entity.x, entity.y + 18, 10);
+        if (!onScreen(feet, 140)) return;
+        const h = id === 'ella' ? spriteH * 1.1 : spriteH;
+        const drew = drawCharacter(ctx, feet.x, feet.y - 20, id, {
+          dir: entity.dir, walkPhase: entity.walkPhase, moving: entity.moving, height: h,
+        });
+        if (!drew) {
+          drawPerson(ctx, feet.x, feet.y - 18, appearance || entity.appearance, {
+            dir: entity.dir, walkPhase: entity.walkPhase, moving: entity.moving,
+            isElla: id === 'ella', scale: h / 64,
+          });
+        }
+        const headY = feet.y - h - 6;
+        if (!isGuest() && task) isoTaskPill(feet.x, headY - 20, task);
+        isoPlate(feet.x, headY, name, status);
+        if (id) {
+          ISO.hits.push({
+            id, x: feet.x, y: feet.y - h / 2,
+            r: Math.max(28, h * 0.58),
+          });
+        }
+      },
+    });
+  };
+
+  for (const agent of state.agents) {
+    addPerson(agent, agent.id, agent.name.split(' ')[0],
+      agentStatus(agent.id), currentTask(agent.id));
+  }
+  addPerson(miguel, 'miguel', 'Miguel',
+    recordingTask() ? 'trabalhando' : 'livre', recordingTask());
+  for (const person of state.people) {
+    if (person.id === state.myId) continue;
+    addPerson(person, null, person.name || 'Visitante', null, null, person.appearance || {});
+  }
+  addPerson(kaique, null, isGuest() ? (state.guestName || 'Convidado') : 'Kaique',
+    null, null, kaique.appearance);
+
+  drawables.sort((a, b) => a.depth - b.depth);
+  for (const d of drawables) d.draw();
+
+  // Legenda com contagem real da equipe agora.
+  const counts = { livre: 0, trabalhando: 0, aguardando: 0 };
+  for (const agent of state.agents) counts[agentStatus(agent.id)] += 1;
+  const legend = phone
+    ? `🧊 3D · 🟢 ${counts.livre} · 🔵 ${counts.trabalhando} · 🟠 ${counts.aguardando} · toque num agente`
+    : `🧊 3D leve · 🟢 ${counts.livre} livres · 🔵 ${counts.trabalhando} trabalhando`
+      + ` · 🟠 ${counts.aguardando} aguardando você · clique num agente`;
+  ctx.font = '700 12px "Segoe UI", Arial, sans-serif';
+  const legendW = Math.min(stageW - 24, ctx.measureText(legend).width + 24);
+  ctx.fillStyle = 'rgba(11,30,58,.92)';
+  const legendY = phone ? stageH - 96 : stageH - 42;
+  ctx.beginPath();
+  ctx.roundRect((stageW - legendW) / 2, legendY, legendW, 30, 15);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.fillText(legend, stageW / 2, legendY + 19.5, legendW - 16);
+
+  // Minimapa continua valendo como referência de onde o Kaique está.
+  drawMinimap({ x: kaique.x - 400, y: kaique.y - 300, w: 800, h: 600 });
+}
+
 function render() {
+  if (viewMode === '3d') { render3D(); return; }
   const dpr = Number(canvas.dataset.dpr || 1);
   const viewW = canvas.width / dpr / camera.zoom;
   const viewH = canvas.height / dpr / camera.zoom;
@@ -1937,7 +2261,7 @@ function update(dt) {
   }
   state.nearAgent = nearest;
   state.nearMiguel = !nearest && Math.hypot(miguel.x - kaique.x, miguel.y - kaique.y) < 72;
-  $('#prompt').hidden = (!nearest && !state.nearMiguel) || !$('#panel').hidden;
+  $('#prompt').hidden = viewMode === '3d' || (!nearest && !state.nearMiguel) || !$('#panel').hidden;
   if (nearest) {
     $('#prompt').innerHTML = `Pressione <strong>E</strong> ou toque para falar com <strong>${esc(nearest.name.split(' ')[0])}</strong>`;
   } else if (state.nearMiguel) {
@@ -2003,6 +2327,8 @@ function bindInput() {
     if (key === 'e' && state.nearAgent) openAgentPanel(state.nearAgent.id);
     else if (key === 'e' && state.nearMiguel) openPodkaPanel();
     if (key === 'escape') closePanel();
+    if (key === '3') setViewMode('3d');
+    if (key === '2') setViewMode('2d');
   });
   window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
   window.addEventListener('blur', () => keys.clear());
@@ -2032,6 +2358,11 @@ function bindInput() {
     if (!panDrag.moved && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) < (e.pointerType === 'touch' ? 14 : 7)) return;
     panDrag.moved = true;
     panDrag.x = e.clientX; panDrag.y = e.clientY;
+    if (viewMode === '3d') {
+      ISO.panX += dx; ISO.panY += dy;
+      canvas.classList.add('panning');
+      return;
+    }
     introFrame = false;
     cameraManual = true;
     camera.x -= dx / camera.zoom;
@@ -2052,6 +2383,20 @@ function bindInput() {
     downAt = null; panDrag = null;
     canvas.classList.remove('panning');
     if (wasPan || moved > 14) return; // foi arrasto/pinça, não clique
+    if (viewMode === '3d') {
+      const rect = canvas.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      const hit = ISO.hits
+        .map((h) => ({ h, d: Math.hypot(h.x - px, h.y - py) }))
+        .filter(({ h, d }) => d <= h.r)
+        .sort((a, b) => a.d - b.d)[0];
+      if (hit) {
+        if (hit.h.id === 'miguel') openPodkaPanel();
+        else openAgentPanel(hit.h.id);
+      }
+      return;
+    }
     const world = screenToWorld(e.clientX, e.clientY);
     const screenAgent = deskScreenHit(world);
     if (screenAgent) {
@@ -2091,6 +2436,10 @@ function bindInput() {
 
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
+    if (viewMode === '3d') {
+      setZoom(ISO.zoom * (e.deltaY < 0 ? 1.12 : 0.89));
+      return;
+    }
     // Zoom centrado no cursor: o ponto do mapa sob o mouse fica parado.
     const before = screenToWorld(e.clientX, e.clientY);
     setZoom(camera.zoom * (e.deltaY < 0 ? 1.12 : 0.89));
@@ -2118,7 +2467,7 @@ function bindInput() {
     if (pointers.size === 2) {
       const [p1, p2] = [...pointers.values()];
       const dist = Math.hypot(p1.clientX - p2.clientX, p1.clientY - p2.clientY);
-      if (pinchDist) setZoom(camera.zoom * (dist / pinchDist));
+      if (pinchDist) setZoom((viewMode === '3d' ? ISO.zoom : camera.zoom) * (dist / pinchDist));
       pinchDist = dist;
     }
   });
@@ -2195,8 +2544,8 @@ function bindInput() {
     }, 320);
   });
 
-  $('#zoom-in').addEventListener('click', () => setZoom(camera.zoom * 1.2));
-  $('#zoom-out').addEventListener('click', () => setZoom(camera.zoom / 1.2));
+  $('#zoom-in').addEventListener('click', () => setZoom((viewMode === '3d' ? ISO.zoom : camera.zoom) * 1.2));
+  $('#zoom-out').addEventListener('click', () => setZoom((viewMode === '3d' ? ISO.zoom : camera.zoom) / 1.2));
 }
 
 function clampCameraToWorld() {
@@ -2211,6 +2560,10 @@ function clampCameraToWorld() {
 }
 
 function setZoom(z) {
+  if (viewMode === '3d') {
+    ISO.zoom = Math.min(3.6, Math.max(0.55, z));
+    return;
+  }
   introFrame = false;
   camera.zoom = Math.min(2.4, Math.max(0.42, z));
 }
@@ -2512,6 +2865,8 @@ function reopenCurrentPanel() {
   else if (currentPanel.kind === 'meetings') openMeetingsPanel();
   else if (currentPanel.kind === 'podka') openPodkaPanel();
   else if (currentPanel.kind === 'live') openLivePanel(currentPanel.agentId || '');
+  else if (currentPanel.kind === 'gallery') openGalleryPanel();
+  else if (currentPanel.kind === 'order-status') openOrderStatusPanel(currentPanel.taskId);
 }
 
 function bindTaskButtons(container) {
@@ -4420,6 +4775,11 @@ function endMeeting(meetingId) {
 function bindHud() {
   $('#panel-close').addEventListener('click', closePanel);
   const liveBtn = $('#btn-live'); if (liveBtn) liveBtn.addEventListener('click', () => openLivePanel());
+  const orderBtn = $('#btn-order'); if (orderBtn) orderBtn.addEventListener('click', () => openTeamOrderPanel());
+  const view3dBtn = $('#btn-view3d'); if (view3dBtn) view3dBtn.addEventListener('click', () => toggleViewMode());
+  const ideasBtn = $('#btn-ideas'); if (ideasBtn) ideasBtn.addEventListener('click', () => openIdeasPanel());
+  const galleryBtn = $('#btn-gallery'); if (galleryBtn) galleryBtn.addEventListener('click', () => openGalleryPanel());
+  updateViewButton();
   $('#btn-tasks').addEventListener('click', openTasksPanel);
   $('#btn-approvals').addEventListener('click', openApprovalsPanel);
   $('#btn-meetings').addEventListener('click', openMeetingsPanel);
@@ -4558,7 +4918,462 @@ async function saveBoards(patch) {
   return res;
 }
 
+/* ================= Pedido para a equipe, Ideias e Entregas =================
+   Pedido = tarefa real na mesma fila (nada de pedido simulado).
+   Quadro de Ideias = persistente no armazenamento de quadros.
+   Galeria = só entregas registradas nas tarefas (resultado/link/áudio
+   gravados pela fila); sem registro, a galeria diz que está vazia. */
+
+const ORDER_TYPES = [
+  { id: 'arte', label: 'Arte / post / conteúdo', department: 'Marketing e Conteúdo' },
+  { id: 'cliente', label: 'Cliente / venda / proposta', department: 'Atendimento e Vendas' },
+  { id: 'producao', label: 'Personalizado / produção', department: 'Produção e Personalizados' },
+  { id: 'tecnologia', label: 'Site / app / tecnologia', department: 'Tecnologia e Projetos' },
+  { id: 'organizacao', label: 'Financeiro / organização', department: 'Financeiro e Organização' },
+  { id: 'outro', label: 'Outro — a Ella distribui', department: 'Diretoria' },
+];
+
+function pickOrderAgent(department) {
+  const inDept = state.agents.filter((a) => a.department === department && a.id !== 'ella');
+  const pool = inDept.length ? inDept : state.agents.filter((a) => a.id !== 'ella');
+  if (!pool.length) return state.agents.find((a) => a.id === 'ella') || null;
+  const openCount = (agent) => state.tasks
+    .filter((t) => t.agentId === agent.id && t.status !== 'concluida').length;
+  // Quem está livre de verdade primeiro; depois, quem tem menos fila.
+  return [...pool].sort((a, b) => {
+    const freeA = agentStatus(a.id) === 'livre' ? 0 : 1;
+    const freeB = agentStatus(b.id) === 'livre' ? 0 : 1;
+    return freeA - freeB || openCount(a) - openCount(b);
+  })[0];
+}
+
+async function submitTeamOrder({ title, detail, typeId, assignee, priority, deadline }) {
+  const type = ORDER_TYPES.find((t) => t.id === typeId) || ORDER_TYPES[ORDER_TYPES.length - 1];
+  let agent = null;
+  if (assignee && assignee !== 'ella-decide' && assignee !== 'departamento') {
+    agent = state.agents.find((a) => a.id === assignee) || null;
+  }
+  if (!agent && assignee === 'departamento') agent = pickOrderAgent(type.department);
+  if (!agent) agent = state.agents.find((a) => a.id === 'ella') || pickOrderAgent(type.department);
+  if (!agent) throw new Error('Nenhum agente carregado ainda. Aguarde o escritório carregar e tente de novo.');
+  const description = [
+    detail || '',
+    deadline ? `Prazo pedido pelo Kaique: ${deadline}` : '',
+    'Pedido feito pelo botão “Fazer um pedido para a equipe” do Ella Office.',
+    frontContext(detectFront(`${title} ${detail || ''}`, agent), title),
+  ].filter(Boolean).join('\n');
+  const res = await api('/api/tasks', {
+    method: 'POST',
+    body: JSON.stringify({
+      title,
+      description,
+      priority: priority || 'media',
+      agentId: agent.id,
+      agentName: agent.name,
+      department: type.department,
+      origin: 'site-pedido-equipe',
+    }),
+  });
+  if (res.status !== 201) {
+    throw new Error((res.data && res.data.message)
+      || 'Não consegui registrar o pedido na fila. Nada foi fingido: tente de novo.');
+  }
+  await refreshTasks();
+  return { task: res.data.task, agent };
+}
+
+function openTeamOrderPanel() {
+  if (isGuest()) {
+    currentPanel = { kind: 'order' };
+    openPanel('Fazer um pedido para a equipe', `
+      <p class="muted">Você está visitando o escritório. Pedidos e tarefas são só do Kaique — fale com quem estiver presente pelo Chat.</p>
+      <button class="btn btn-primary btn-block" id="order-guest-chat" type="button">Abrir o chat</button>`);
+    $('#order-guest-chat').addEventListener('click', () => openChatPanel());
+    return;
+  }
+  currentPanel = { kind: 'order' };
+  const agentOptions = DEPARTMENTS.map((dept) => `
+    <optgroup label="${esc(dept)}">
+      ${state.agents.filter((a) => a.department === dept)
+        .map((a) => `<option value="${esc(a.id)}">${esc(a.name)} — ${esc(STATUS_INFO[agentStatus(a.id)].label.toLowerCase())}</option>`).join('')}
+    </optgroup>`).join('');
+  openPanel('Fazer um pedido para a equipe', `
+    ${configPendingNotice()}
+    <p class="muted">O pedido vira <strong>tarefa real na fila</strong> do escritório, delegada na hora.
+    O responsável vai para a mesa dele e o status/etapa aparecem no mapa 2D, na visão 3D e no chat com ele.</p>
+    <form id="team-order-form">
+      <label for="order-title">O que você precisa?</label>
+      <input id="order-title" type="text" required maxlength="200"
+        placeholder="Ex.: arte de Natal para a Decode / revisar o site / orçamento da caneca">
+      <label for="order-detail">Detalhes para a equipe</label>
+      <textarea id="order-detail" rows="4" maxlength="3000"
+        placeholder="Contexto, referências, o que não pode faltar…"></textarea>
+      <label for="order-type">Tipo de pedido</label>
+      <select id="order-type">
+        ${ORDER_TYPES.map((t) => `<option value="${t.id}">${esc(t.label)}</option>`).join('')}
+      </select>
+      <label for="order-assignee">Para quem?</label>
+      <select id="order-assignee">
+        <option value="ella-decide">Ella decide e distribui (recomendado)</option>
+        <option value="departamento">Quem estiver livre no departamento do pedido</option>
+        ${agentOptions}
+      </select>
+      <label for="order-priority">Prioridade</label>
+      <select id="order-priority">
+        <option value="baixa">Baixa</option>
+        <option value="media" selected>Média</option>
+        <option value="alta">Alta</option>
+        <option value="urgente">Urgente</option>
+      </select>
+      <label for="order-deadline">Prazo (opcional)</label>
+      <input id="order-deadline" type="text" maxlength="80" placeholder="Ex.: hoje até 18h / sexta de manhã">
+      <button class="btn btn-primary btn-block" type="submit">Enviar pedido para a equipe</button>
+      <div id="order-feedback"></div>
+    </form>
+    <div class="row-actions">
+      <button class="btn btn-small" id="order-open-ideas" type="button">💡 Quadro de Ideias</button>
+      <button class="btn btn-small" id="order-open-gallery" type="button">🖼 Entregas da equipe</button>
+    </div>`);
+  $('#order-open-ideas').addEventListener('click', () => openIdeasPanel());
+  $('#order-open-gallery').addEventListener('click', () => openGalleryPanel());
+  $('#team-order-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const submit = e.target.querySelector('button[type="submit"]');
+    const feedback = $('#order-feedback');
+    submit.disabled = true;
+    feedback.innerHTML = '<p class="muted">Registrando o pedido na fila real…</p>';
+    try {
+      const { task, agent } = await submitTeamOrder({
+        title: $('#order-title').value.trim(),
+        detail: $('#order-detail').value.trim(),
+        typeId: $('#order-type').value,
+        assignee: $('#order-assignee').value,
+        priority: $('#order-priority').value,
+        deadline: $('#order-deadline').value.trim(),
+      });
+      toast(`📋 Pedido registrado e delegado para ${agent.name.split(' ')[0]}.`);
+      openOrderStatusPanel(task.id);
+    } catch (err) {
+      feedback.innerHTML = `<div class="notice error"><strong>Pedido NÃO registrado.</strong> ${esc(err.message)}</div>`;
+      submit.disabled = false;
+    }
+  });
+}
+
+// Status do pedido respondido com o registro real da tarefa.
+function openOrderStatusPanel(taskId) {
+  currentPanel = { kind: 'order-status', taskId };
+  const task = state.tasks.find((t) => t.id === taskId);
+  if (!task) {
+    openPanel('Status do pedido', `
+      <p class="muted">Pedido registrado, mas ele ainda não apareceu na lista carregada. Atualize para conferir o status real.</p>
+      <button class="btn btn-primary btn-block" id="order-status-refresh" type="button">Atualizar status</button>`);
+    $('#order-status-refresh').addEventListener('click', async () => {
+      await refreshTasks();
+      openOrderStatusPanel(taskId);
+    });
+    return;
+  }
+  const agent = state.agents.find((a) => a.id === task.agentId);
+  const step = taskCurrentStep(task);
+  openPanel('Status do pedido', `
+    <div class="notice ok"><strong>Pedido na fila real</strong> — tarefa #${task.id} com ${esc(task.agentName || task.agentId)}.</div>
+    <h3>${esc(task.title)}</h3>
+    <p><strong>Status:</strong> ${esc(TASK_STATUS[task.status] || task.status)}<br>
+    <strong>Etapa registrada:</strong> ${step ? esc(step) : 'a fila ainda não gravou a etapa — sem inventar passo.'}
+    ${task.stepUpdatedAt ? `<br><span class="muted">Último registro: ${esc(formatLiveTime(task.stepUpdatedAt))}</span>` : ''}</p>
+    ${task.result ? `<p><strong>Resultado:</strong> ${esc(task.result)}</p>` : ''}
+    ${task.resultUrl ? `<p><a href="${esc(task.resultUrl)}" target="_blank" rel="noopener">Abrir entrega/prova</a></p>` : ''}
+    <div class="row-actions">
+      ${agent ? `<button class="btn btn-primary btn-small" id="order-chat-agent" type="button">💬 Perguntar o status no chat com ${esc(agent.name.split(' ')[0])}</button>` : ''}
+      ${agent ? `<button class="btn btn-small" id="order-live-agent" type="button">🔴 Ver ao vivo</button>` : ''}
+      <button class="btn btn-small" id="order-status-refresh" type="button">Atualizar status</button>
+      <button class="btn btn-small" id="order-new" type="button">Fazer outro pedido</button>
+    </div>
+    <h3>Últimas ações reais</h3>
+    ${taskTimelineHtml(task, 8)}`);
+  const chatBtn = $('#order-chat-agent');
+  if (chatBtn) chatBtn.addEventListener('click', () => openDirectChatPanel(task.agentId));
+  const liveBtn = $('#order-live-agent');
+  if (liveBtn) liveBtn.addEventListener('click', () => openLivePanel(task.agentId));
+  $('#order-status-refresh').addEventListener('click', async (e) => {
+    e.target.disabled = true;
+    await refreshTasks();
+    openOrderStatusPanel(taskId);
+  });
+  $('#order-new').addEventListener('click', () => openTeamOrderPanel());
+}
+
+/* ----- Quadro de Ideias persistente ----- */
+
+const IDEA_STATUS = {
+  nova: 'Nova',
+  em_analise: 'Em análise',
+  virando_tarefa: 'Virando tarefa',
+  arquivada: 'Arquivada',
+};
+
+async function mutateIdeas(mutator) {
+  const boards = await loadBoards();
+  if (!boards) throw new Error('Não consegui carregar o Quadro de Ideias agora.');
+  const ideas = Array.isArray(boards.ideas) ? structuredClone(boards.ideas) : [];
+  const next = mutator(ideas);
+  const res = await saveBoards({ ideas: next });
+  if (!res.ok) throw new Error((res.data && res.data.message) || 'Não consegui salvar a ideia.');
+  return next;
+}
+
+async function openIdeasPanel() {
+  currentPanel = { kind: 'ideas' };
+  if (isGuest()) {
+    openPanel('Quadro de Ideias', '<p class="muted">O Quadro de Ideias é interno da Decode e fica só para o Kaique.</p>');
+    return;
+  }
+  openPanel('💡 Quadro de Ideias', '<p class="muted">Carregando ideias salvas…</p>');
+  const boards = await loadBoards();
+  if (!currentPanel || currentPanel.kind !== 'ideas') return;
+  if (!boards) {
+    openPanel('💡 Quadro de Ideias', `
+      <p class="muted">Não consegui carregar o quadro agora. Pode ser uma falha passageira de rede.</p>
+      <button class="btn btn-primary btn-block" id="ideas-retry" type="button">Tentar de novo</button>`);
+    $('#ideas-retry').addEventListener('click', () => openIdeasPanel());
+    return;
+  }
+  const ideas = (Array.isArray(boards.ideas) ? boards.ideas : [])
+    .slice()
+    .sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+  const active = ideas.filter((idea) => idea.status !== 'arquivada');
+  const archived = ideas.filter((idea) => idea.status === 'arquivada');
+  const ideaCard = (idea) => `
+    <article class="idea-card">
+      <strong>${esc(idea.title)}</strong>
+      <div class="meta">
+        <span class="tag ${idea.status === 'virando_tarefa' ? 'blue' : idea.status === 'arquivada' ? '' : 'ok'}">${esc(IDEA_STATUS[idea.status] || idea.status)}</span>
+        <span>${esc(idea.author || 'Kaique')}${idea.at ? ` · ${esc(formatLiveTime(idea.at))}` : ''}</span>
+        ${idea.taskId ? `<span>tarefa #${esc(idea.taskId)}</span>` : ''}
+      </div>
+      ${idea.detail ? `<p class="muted">${esc(idea.detail)}</p>` : ''}
+      <div class="actions">
+        ${idea.status !== 'virando_tarefa' && idea.status !== 'arquivada'
+          ? `<button class="btn btn-primary btn-small" data-idea-task="${esc(idea.id)}" type="button">Virar pedido para a equipe</button>` : ''}
+        ${idea.status === 'nova' ? `<button class="btn btn-small" data-idea-status="${esc(idea.id)}" data-next="em_analise" type="button">Marcar em análise</button>` : ''}
+        ${idea.status !== 'arquivada'
+          ? `<button class="btn btn-small" data-idea-status="${esc(idea.id)}" data-next="arquivada" type="button">Arquivar</button>`
+          : `<button class="btn btn-small" data-idea-status="${esc(idea.id)}" data-next="nova" type="button">Desarquivar</button>`}
+        <button class="btn btn-small btn-danger" data-idea-del="${esc(idea.id)}" type="button">Excluir</button>
+      </div>
+    </article>`;
+  openPanel('💡 Quadro de Ideias', `
+    <p class="muted">Ideias salvas de verdade no escritório — ficam aqui entre visitas.
+    Quando uma ideia amadurecer, ela vira pedido/tarefa real para a equipe com um clique.</p>
+    <form id="idea-form">
+      <label for="idea-title">Nova ideia</label>
+      <input id="idea-title" type="text" required maxlength="160" placeholder="Ex.: série de posts sobre personalizados de Natal">
+      <label for="idea-detail">Detalhe (opcional)</label>
+      <textarea id="idea-detail" rows="3" maxlength="2000" placeholder="Por que vale, referência, primeiro passo…"></textarea>
+      <button class="btn btn-primary btn-block" type="submit">Salvar no Quadro de Ideias</button>
+      <div id="idea-feedback"></div>
+    </form>
+    <h3>Ideias (${active.length})</h3>
+    ${active.length ? active.map(ideaCard).join('') : '<p class="muted">Nenhuma ideia salva ainda. A primeira entra pelo formulário acima.</p>'}
+    ${archived.length ? `<h3>Arquivadas (${archived.length})</h3>${archived.map(ideaCard).join('')}` : ''}`);
+  $('#idea-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const submit = e.target.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    try {
+      await mutateIdeas((list) => [...list, {
+        id: `idea-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        title: $('#idea-title').value.trim(),
+        detail: $('#idea-detail').value.trim(),
+        author: 'Kaique',
+        at: new Date().toISOString(),
+        status: 'nova',
+        taskId: null,
+      }]);
+      toast('💡 Ideia salva no Quadro de Ideias.');
+      openIdeasPanel();
+    } catch (err) {
+      $('#idea-feedback').innerHTML = `<div class="notice error">${esc(err.message)}</div>`;
+      submit.disabled = false;
+    }
+  });
+  $('#panel-body').querySelectorAll('[data-idea-status]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      try {
+        await mutateIdeas((list) => list.map((idea) => (idea.id === btn.dataset.ideaStatus
+          ? { ...idea, status: btn.dataset.next } : idea)));
+        openIdeasPanel();
+      } catch (err) { toast(err.message, 'warn'); btn.disabled = false; }
+    });
+  });
+  $('#panel-body').querySelectorAll('[data-idea-del]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      try {
+        await mutateIdeas((list) => list.filter((idea) => idea.id !== btn.dataset.ideaDel));
+        toast('Ideia excluída do quadro.');
+        openIdeasPanel();
+      } catch (err) { toast(err.message, 'warn'); btn.disabled = false; }
+    });
+  });
+  $('#panel-body').querySelectorAll('[data-idea-task]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const idea = ideas.find((item) => item.id === btn.dataset.ideaTask);
+      if (!idea) return;
+      btn.disabled = true;
+      btn.textContent = 'Criando tarefa real…';
+      try {
+        const { task, agent } = await submitTeamOrder({
+          title: idea.title,
+          detail: `${idea.detail || ''}\nNasceu no Quadro de Ideias do Ella Office.`.trim(),
+          typeId: 'outro',
+          assignee: 'ella-decide',
+          priority: 'media',
+          deadline: '',
+        });
+        await mutateIdeas((list) => list.map((item) => (item.id === idea.id
+          ? { ...item, status: 'virando_tarefa', taskId: task.id } : item)));
+        toast(`💡 Ideia virou tarefa #${task.id} com ${agent.name.split(' ')[0]}.`);
+        openOrderStatusPanel(task.id);
+      } catch (err) {
+        toast(err.message, 'warn');
+        btn.disabled = false;
+        btn.textContent = 'Virar pedido para a equipe';
+      }
+    });
+  });
+}
+
+/* ----- Galeria de entregas/artes reais das tarefas ----- */
+
+let galleryFilter = 'todas';
+
+function deliveryKind(url) {
+  const clean = String(url || '').split(/[?#]/)[0].toLowerCase();
+  if (/\.(png|jpe?g|webp|gif|svg|avif)$/.test(clean)) return 'arte';
+  if (/\.(mp4|webm|mov)$/.test(clean)) return 'video';
+  if (/\.(mp3|m4a|wav|ogg)$/.test(clean)) return 'audio';
+  return 'link';
+}
+
+function collectDeliveries() {
+  const seen = new Set();
+  const deliveries = [];
+  const push = (task, url, note, at) => {
+    const cleanUrl = String(url || '').trim();
+    const key = `${task.id}|${cleanUrl}|${note || ''}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    deliveries.push({
+      taskId: task.id,
+      title: task.title,
+      agentId: task.agentId,
+      agentName: task.agentName || task.agentId,
+      status: task.status,
+      url: cleanUrl,
+      kind: cleanUrl ? deliveryKind(cleanUrl) : 'texto',
+      note: note || task.result || '',
+      at: at || task.stepUpdatedAt || task.updatedAt || task.createdAt,
+    });
+  };
+  for (const task of state.tasks) {
+    if (task.resultUrl) push(task, task.resultUrl, task.result);
+    if (task.audioUrl && task.audioUrl !== task.resultUrl) push(task, task.audioUrl, task.result);
+    for (const entry of taskHistory(task)) {
+      if (entry.url && ['resultado', 'concluida', 'aprovacao'].includes(entry.kind)) {
+        push(task, entry.url, entry.note, entry.at);
+      }
+    }
+    if (!task.resultUrl && !task.audioUrl && task.result
+      && ['concluida', 'aguardando_aprovacao'].includes(task.status)) {
+      push(task, '', task.result);
+    }
+  }
+  return deliveries.sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+}
+
+function deliveryMediaHtml(item) {
+  if (item.kind === 'arte') {
+    return `<a href="${esc(item.url)}" target="_blank" rel="noopener">
+      <img class="delivery-media" src="${esc(item.url)}" alt="Arte entregue: ${esc(item.title)}" loading="lazy"></a>`;
+  }
+  if (item.kind === 'video') {
+    return `<video class="delivery-media" controls preload="metadata" src="${esc(item.url)}"></video>`;
+  }
+  if (item.kind === 'audio') {
+    return `<audio class="live-audio" controls preload="metadata" src="${esc(item.url)}"></audio>`;
+  }
+  if (item.kind === 'link') {
+    return `<a class="btn btn-small" href="${esc(item.url)}" target="_blank" rel="noopener">Abrir entrega/prova</a>`;
+  }
+  return '';
+}
+
+async function openGalleryPanel(filter = galleryFilter) {
+  galleryFilter = filter;
+  currentPanel = { kind: 'gallery' };
+  if (isGuest()) {
+    openPanel('Entregas da equipe', '<p class="muted">As entregas das tarefas são internas e ficam só para o Kaique.</p>');
+    return;
+  }
+  openPanel('🖼 Entregas da equipe', '<p class="muted">Buscando entregas registradas nas tarefas…</p>');
+  await refreshTasks();
+  if (!currentPanel || currentPanel.kind !== 'gallery') return;
+  const all = collectDeliveries();
+  const filters = [
+    ['todas', 'Todas'], ['arte', 'Artes'], ['video', 'Vídeos'],
+    ['audio', 'Áudios'], ['link', 'Links'], ['texto', 'Textos'],
+  ];
+  const visible = galleryFilter === 'todas' ? all : all.filter((item) => item.kind === galleryFilter);
+  const today = new Date().toDateString();
+  const isToday = (item) => item.at && new Date(item.at).toDateString() === today;
+  const card = (item) => `
+    <article class="delivery-card">
+      ${deliveryMediaHtml(item)}
+      <strong>${esc(item.title)}</strong>
+      <div class="meta">
+        <span class="tag ${item.status === 'concluida' ? 'ok' : item.status === 'aguardando_aprovacao' ? 'warn' : 'blue'}">${esc(TASK_STATUS[item.status] || item.status)}</span>
+        <span>${esc(item.agentName)}</span>
+        ${item.at ? `<span>${esc(formatLiveTime(item.at))}</span>` : ''}
+      </div>
+      ${item.note ? `<p class="muted">${esc(String(item.note).slice(0, 400))}</p>` : ''}
+      <div class="actions">
+        ${item.url && item.kind !== 'link' ? `<a class="btn btn-small" href="${esc(item.url)}" target="_blank" rel="noopener">Abrir original</a>` : ''}
+        <button class="btn btn-small" data-delivery-agent="${esc(item.agentId)}" type="button">Ver responsável</button>
+      </div>
+    </article>`;
+  const todayItems = visible.filter(isToday);
+  const olderItems = visible.filter((item) => !isToday(item));
+  openPanel('🖼 Entregas da equipe', `
+    <p class="muted">Galeria só com o que a fila <strong>registrou de verdade</strong> nas tarefas
+    (resultado, link de arte/vídeo/áudio ou prova). Arte sem registro não entra — nada inventado.</p>
+    <div class="chat-tabs">${filters.map(([id, label]) => `
+      <button class="btn btn-small ${id === galleryFilter ? 'btn-primary' : ''}" data-gallery-filter="${id}" type="button">${label}</button>`).join('')}
+      <button class="btn btn-small" id="gallery-refresh" type="button">Atualizar</button>
+    </div>
+    ${visible.length ? `
+      ${todayItems.length ? `<h3>Entregas de hoje (${todayItems.length})</h3><div class="delivery-grid">${todayItems.map(card).join('')}</div>` : ''}
+      ${olderItems.length ? `<h3>Entregas anteriores (${olderItems.length})</h3><div class="delivery-grid">${olderItems.map(card).join('')}</div>` : ''}`
+      : `<p class="muted">${all.length
+        ? 'Nenhuma entrega registrada neste filtro ainda.'
+        : 'Nenhuma entrega registrada nas tarefas ainda. Quando um agente concluir algo e a fila gravar o resultado/link, a arte aparece aqui automaticamente.'}</p>
+        <button class="btn btn-primary btn-block" id="gallery-order" type="button">📋 Fazer um pedido para a equipe</button>`}`);
+  $('#panel-body').querySelectorAll('[data-gallery-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => openGalleryPanel(btn.dataset.galleryFilter));
+  });
+  $('#gallery-refresh').addEventListener('click', () => openGalleryPanel());
+  const orderBtn = $('#gallery-order');
+  if (orderBtn) orderBtn.addEventListener('click', () => openTeamOrderPanel());
+  $('#panel-body').querySelectorAll('[data-delivery-agent]').forEach((btn) => {
+    btn.addEventListener('click', () => openAgentPanel(btn.dataset.deliveryAgent));
+  });
+}
+
 async function openObjectsPanel(section = 'quadro') {
+  if (section === 'ideias') return openIdeasPanel();
+  if (section === 'entregas') return openGalleryPanel();
   currentPanel = { kind: 'objects', section };
   openPanel('Objetos do escritório', '<p class="muted">Carregando objetos…</p>');
   const boards = await loadBoards();
@@ -4570,7 +5385,7 @@ async function openObjectsPanel(section = 'quadro') {
     return;
   }
   const owner = !isGuest();
-  const tabs = [['quadro', 'Quadro branco'], ['mural', 'Mural'], ['agenda', 'Agenda do dia'], ['posts', 'TV de posts'], ['atalhos', 'Atalhos']];
+  const tabs = [['quadro', 'Quadro branco'], ['ideias', '💡 Ideias'], ['entregas', '🖼 Entregas'], ['mural', 'Mural'], ['agenda', 'Agenda do dia'], ['posts', 'TV de posts'], ['atalhos', 'Atalhos']];
   let body = `<div class="chat-tabs">${tabs.map(([id, label]) =>
     `<button class="btn btn-small ${id === section ? 'btn-primary' : ''}" data-object-tab="${id}" type="button">${label}</button>`).join('')}</div>`;
 
@@ -5877,7 +6692,7 @@ async function enterOffice() {
   if (introFrame) frameInitial();
   else camera.zoom = window.innerWidth < 720 ? 0.78 : 1.05;
   if (isGuest()) {
-    for (const id of ['btn-live', 'btn-tasks', 'btn-approvals', 'btn-meetings', 'btn-new-agent', 'btn-invites', 'btn-podka-test', 'btn-notify']) {
+    for (const id of ['btn-live', 'btn-tasks', 'btn-approvals', 'btn-meetings', 'btn-new-agent', 'btn-invites', 'btn-podka-test', 'btn-notify', 'btn-order', 'btn-ideas', 'btn-gallery']) {
       document.getElementById(id).hidden = true;
     }
     document.querySelector('.kaique-status strong').textContent = state.guestName || 'Convidado';
@@ -5924,7 +6739,7 @@ async function enterOffice() {
       && $('#panel-body').contains(document.activeElement)
       && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName);
     if (!$('#panel').hidden && currentPanel && !playingAudio && !editingPanel
-      && ['tasks', 'approvals', 'participants', 'podka', 'live', 'agent'].includes(currentPanel.kind)) {
+      && ['tasks', 'approvals', 'participants', 'podka', 'live', 'agent', 'gallery', 'order-status'].includes(currentPanel.kind)) {
       reopenCurrentPanel();
     }
   }, 15_000);
