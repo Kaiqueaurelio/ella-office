@@ -88,6 +88,14 @@ export default async function handler(req, res) {
         status: cleanString(body.status, 30) || prev.status || 'disponivel',
         room: cleanString(body.room, 60) || prev.room || null,
         appearance,
+        // Mídia ligada (só booleanos): o cliente usa para conectar na
+        // sala LiveKit só quando alguém perto tem voz/câmera/tela,
+        // economizando os minutos do plano gratuito.
+        media: {
+          mic: Boolean(body.media && body.media.mic),
+          camera: Boolean(body.media && body.media.camera),
+          screen: Boolean(body.media && body.media.screen),
+        },
         emote: EMOTES.includes(body.emote)
           ? body.emote
           : (now - (prev.emoteAt || 0) < 4000 ? prev.emote : null),

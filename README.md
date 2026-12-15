@@ -177,9 +177,11 @@ scrypt dela. Não existe senha padrão nem senha no código.
   não estiver configurada, só existe a tela de primeiro acesso.
 - Login confere a senha com scrypt e emite cookie `httpOnly` assinado com
   HMAC-SHA256, validade de 30 dias. Logout limpa o cookie.
-- Tokens (`BLOB_READ_WRITE_TOKEN`, `ELLA_API_TOKEN` e o opcional
-  `GITHUB_TOKEN`) ficam só nas variáveis de ambiente da Vercel e nunca são
-  devolvidos em resposta nenhuma.
+- Tokens (`BLOB_READ_WRITE_TOKEN`, `ELLA_API_TOKEN`, o opcional
+  `GITHUB_TOKEN` e o `LIVEKIT_API_SECRET`) ficam só nas variáveis de
+  ambiente da Vercel e nunca são devolvidos em resposta nenhuma. O
+  cliente recebe de `/api/livekit` apenas um token temporário de
+  participante, válido só para a sala do escritório.
 - Entradas são validadas no servidor; erros internos não vazam detalhes.
 - Mantenha o Blob **privado** e este repositório privado enquanto ele tiver
   dados reais da Decode.
@@ -271,9 +273,15 @@ combinadas e compromissos.
   de reuniões/tarefas reais, TV de posts programados editável e atalhos
   (Instagram, WhatsApp, catálogo). Estado em `data/boards.json`.
 - **Câmera, tela e avisos**: botões 📷 Câmera e 🖥️ Tela na mesma conexão
-  WebRTC da voz por proximidade (permissão explícita, nada gravado; sem
-  TURN, rede muito fechada pode não conectar) e 🔔 Avisos com a
-  Notification API do navegador (opt-in, sem servidor de push).
+  da voz por proximidade (permissão explícita, nada gravado) e 🔔 Avisos
+  com a Notification API do navegador (opt-in, sem servidor de push).
+  Com `LIVEKIT_URL`, `LIVEKIT_API_KEY` e `LIVEKIT_API_SECRET` cadastradas
+  no servidor (projeto LiveKit Cloud, plano Build gratuito), a mídia passa
+  pelo servidor do LiveKit e atravessa rede fechada/NAT; o cliente só
+  ouve/vê quem está perto no mapa e só conecta quando há mídia ligada
+  por perto. Sem essas variáveis — ou se o LiveKit falhar — a proximidade
+  usa o WebRTC direto entre navegadores (sinalização em `/api/voice`),
+  que em rede muito fechada pode não conectar.
 - **Gravação e transcrição de reunião**: na reunião ativa, ⏺ Gravar
   reunião mistura seu microfone + áudio de quem está perto (e tela/câmera
   se ligadas) com MediaRecorder e baixa o arquivo no seu aparelho, sem

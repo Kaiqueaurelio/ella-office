@@ -839,13 +839,27 @@ function resizeCanvas() {
   canvas.height = Math.max(1, Math.round(rect.height * dpr));
   canvas.dataset.dpr = dpr;
 }
-window.addEventListener('resize', () => {
+function onViewportChange() {
   resizeCanvas();
+  // Painel arrastado/redimensionado no computador guarda posição inline;
+  // ao virar celular ele volta a ser bottom-sheet do CSS.
+  if (document.documentElement.classList.contains('is-phone')) {
+    const panel = $('#panel');
+    if (panel) panel.removeAttribute('style');
+  }
   // Redimensionar/rotacionar antes de andar mantém o enquadramento
   // inicial cabendo no novo tamanho; depois de andar, a câmera segue
-  // o Kaique normalmente e a posição/painéis não são tocados.
+  // o Kaique normalmente e a posição não é tocada.
   if (introFrame && !$('#app').hidden) frameInitial();
+}
+window.addEventListener('resize', onViewportChange);
+window.addEventListener('orientationchange', () => {
+  setTimeout(onViewportChange, 80);
+  setTimeout(onViewportChange, 350);
 });
+// Safari iOS: barra de endereço e teclado mudam a altura visível sem
+// sempre disparar resize da janela — visualViewport avisa.
+if (window.visualViewport) window.visualViewport.addEventListener('resize', onViewportChange);
 
 function currentRoom() {
   return roomAtTile(Math.floor(kaique.x / TILE), Math.floor(kaique.y / TILE)) || null;
@@ -1573,7 +1587,7 @@ function render() {
         drawPerson(ctx, person.x, person.y, person.appearance || {}, {
           dir: person.dir, moving: person.moving, walkPhase: performance.now() / 90,
         });
-        if (voice.peers.get(person.id) && voice.peers.get(person.id).speaking) {
+        if (isPersonSpeaking(person.id)) {
           ctx.save();
           ctx.strokeStyle = '#2e9e5b'; ctx.lineWidth = 3;
           ctx.beginPath(); ctx.ellipse(person.x, person.y + 21, 24, 7, 0, 0, Math.PI * 2); ctx.stroke();
@@ -1854,7 +1868,17 @@ function bindInput() {
 
   let downAt = null;
   let panDrag = null;
+  const activePointers = new Set();
+  let pinching = false;
   canvas.addEventListener('pointerdown', (e) => {
+    activePointers.add(e.pointerId);
+    if (activePointers.size >= 2) {
+      // Segundo dedo = pinça: cancela arrasto e clique em andamento.
+      pinching = true;
+      downAt = null; panDrag = null;
+      canvas.classList.remove('panning');
+      return;
+    }
     downAt = { x: e.clientX, y: e.clientY, time: Date.now() };
     panDrag = { x: e.clientX, y: e.clientY, moved: false, id: e.pointerId };
   });
@@ -1875,6 +1899,12 @@ function bindInput() {
     canvas.classList.add('panning');
   });
   canvas.addEventListener('pointerup', (e) => {
+    activePointers.delete(e.pointerId);
+    if (pinching) {
+      if (activePointers.size === 0) pinching = false;
+      downAt = null; panDrag = null;
+      return; // fim de pinça nunca vira clique para andar
+    }
     if (!downAt) return;
     const moved = Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y);
     const wasPan = panDrag && panDrag.moved;
@@ -1925,6 +1955,13 @@ function bindInput() {
     cameraManual = true;
   }, { passive: false });
 
+  canvas.addEventListener('pointercancel', (e) => {
+    activePointers.delete(e.pointerId);
+    if (activePointers.size === 0) pinching = false;
+    downAt = null; panDrag = null;
+    canvas.classList.remove('panning');
+  });
+
   // Pinça para zoom no celular.
   const pointers = new Map();
   let pinchDist = 0;
@@ -1959,7 +1996,12 @@ function bindInput() {
     joystickVec.y = dy / max;
     if (Math.hypot(joystickVec.x, joystickVec.y) < 0.18) { joystickVec.x = 0; joystickVec.y = 0; }
   };
-  joy.addEventListener('pointerdown', (e) => { joyId = e.pointerId; joy.setPointerCapture(joyId); joyMove(e); });
+  joy.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    joyId = e.pointerId;
+    try { joy.setPointerCapture(joyId); } catch { /* Safari antigo */ }
+    joyMove(e);
+  });
   joy.addEventListener('pointermove', (e) => { if (e.pointerId === joyId) joyMove(e); });
   const joyEnd = () => {
     joyId = null;
@@ -1968,6 +2010,7 @@ function bindInput() {
   };
   joy.addEventListener('pointerup', joyEnd);
   joy.addEventListener('pointercancel', joyEnd);
+  joy.addEventListener('lostpointercapture', joyEnd);
 
   // Painéis arrastáveis pela barra de título no computador.
   const panel = $('#panel');
@@ -1996,6 +2039,15 @@ function bindInput() {
   const panelDragEnd = () => { panelDrag = null; };
   panelHead.addEventListener('pointerup', panelDragEnd);
   panelHead.addEventListener('pointercancel', panelDragEnd);
+
+  document.addEventListener('focusin', (e) => {
+    const tag = (e.target.tagName || '').toLowerCase();
+    if (!['input', 'textarea', 'select'].includes(tag)) return;
+    if (!document.documentElement.classList.contains('is-phone')) return;
+    setTimeout(() => {
+      try { e.target.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch { /* ok */ }
+    }, 320);
+  });
 
   $('#zoom-in').addEventListener('click', () => setZoom(camera.zoom * 1.2));
   $('#zoom-out').addEventListener('click', () => setZoom(camera.zoom / 1.2));
@@ -3501,7 +3553,7 @@ async function startMeetingRecording(meeting) {
     meetingRecorder.audioCtx = ctx;
     const dest = ctx.createMediaStreamDestination();
     ctx.createMediaStreamSource(localStream).connect(dest);
-    for (const peer of voice.peers.values()) {
+    for (const peer of [...voice.peers.values(), ...voice.livekitRemote.values()]) {
       const remote = peer.remoteStream || (peer.audioEl && peer.audioEl.srcObject);
       if (remote && remote.getAudioTracks().length) {
         try { ctx.createMediaStreamSource(remote).connect(dest); } catch { /* segue sem esse áudio */ }
@@ -3993,8 +4045,12 @@ function bindHud() {
   const cameraBtn = $('#btn-camera');
   if (cameraBtn) cameraBtn.addEventListener('click', () => toggleMedia('camera'));
   const screenBtn = $('#btn-screen');
-  if (screenBtn) screenBtn.addEventListener('click', () => toggleMedia('screen'));
+  if (screenBtn) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) screenBtn.hidden = true;
+    else screenBtn.addEventListener('click', () => toggleMedia('screen'));
+  }
   const notifyBtn = $('#btn-notify');
+  if (notifyBtn && !('Notification' in window)) notifyBtn.hidden = true;
   if (notifyBtn) {
     updateNotifyButton();
     notifyBtn.addEventListener('click', toggleNotifications);
@@ -4349,6 +4405,10 @@ async function heartbeat(extra = {}) {
       clientId: presenceClientId,
       x: kaique.x, y: kaique.y, dir: kaique.dir, moving: kaique.moving,
       status: $('#kaique-status').value, appearance: kaique.appearance,
+      media: {
+        mic: voice.micOn, camera: Boolean(voice.cameraStream),
+        screen: Boolean(voice.screenStream),
+      },
       room: currentRoom() ? currentRoom().name : 'Corredor', ...extra,
     }),
   });
@@ -4363,6 +4423,7 @@ async function heartbeat(extra = {}) {
 async function leavePresence() {
   if (presenceLeft) return;
   presenceLeft = true;
+  disconnectLiveKit();
   const body = JSON.stringify({ action: 'leave', clientId: presenceClientId });
   try {
     if (navigator.sendBeacon) {
@@ -4602,17 +4663,41 @@ function openRoomsPanel() {
 }
 
 
-/* ================= Proximidade (WebRTC) =================
-   Sessão de proximidade separada das mídias: ela só sinaliza e conecta
-   quem está perto. Microfone, câmera e tela ligam/desligam de forma
-   independente, cada um com sua permissão. Nada é gravado. */
+/* ================= Proximidade (LiveKit ou WebRTC) =================
+   Sessão de proximidade separada das mídias: ela só conecta quem está
+   perto. Microfone, câmera e tela ligam/desligam de forma independente,
+   cada um com sua permissão. Nada é gravado.
+
+   Transporte: se o servidor tiver LiveKit configurado
+   (LIVEKIT_URL/API_KEY/API_SECRET, ver /api/livekit), voz/câmera/tela
+   passam pelo servidor de mídia do LiveKit Cloud — atravessa rede
+   fechada/NAT onde a conexão direta falha. Sem LiveKit (ou se ele
+   falhar), cai para o WebRTC direto atual, com sinalização em
+   /api/voice. A decisão é tomada uma vez por sessão.
+
+   No LiveKit todo mundo entra na mesma sala, mas o cliente só assina
+   (ouve/vê) as trilhas de quem está perto no mapa, com volume por
+   distância; afastou, desassina. E só conecta na sala quando há mídia
+   ligada de um dos lados e alguém perto — assim não consome os
+   minutos do plano gratuito à toa. */
 const voice = {
   on: false, micOn: false, stream: null, peers: new Map(), pollTimer: null,
   proxTimer: null, audioCtx: null, localAnalyser: null,
   cameraStream: null, screenStream: null,
+  transport: 'unknown', // 'livekit' | 'webrtc' depois da sondagem
+  transportPromise: null,
+  livekit: null, // { url, token, expiresAt } vindos de /api/livekit
+  livekitSdk: null, livekitRoom: null, livekitConnecting: null,
+  livekitRemote: new Map(), // identity -> { personId, audioEl, remoteStream, tiles }
+  livekitSpeaking: new Set(), // personIds falando agora (LiveKit)
+  livekitIdleSince: 0, livekitFailures: [], livekitIntentionalLeave: false,
+  livekitFallbackWarned: false,
 };
 const VOICE_NEAR = 190;
 const VOICE_FAR = 270;
+// SDK oficial do LiveKit, versão fixa, carregado só quando o servidor
+// confirma que há LiveKit configurado (sem ele, nada muda no cliente).
+const LIVEKIT_SDK_URL = 'https://cdn.jsdelivr.net/npm/livekit-client@2.26.3/+esm';
 
 async function voiceSignal(to, type, payload) {
   await api('/api/voice', { method: 'POST', body: JSON.stringify({ to, type, payload }) });
@@ -4624,15 +4709,336 @@ function proximitySupported() {
   return Boolean(window.RTCPeerConnection && navigator.mediaDevices);
 }
 
-function startProximitySession() {
-  if (voice.on) return true;
+function isPersonSpeaking(personId) {
+  const peer = voice.peers.get(personId);
+  return Boolean((peer && peer.speaking) || voice.livekitSpeaking.has(personId));
+}
+
+function localMediaOn() {
+  return Boolean(voice.micOn || voice.cameraStream || voice.screenStream);
+}
+
+function personMediaOn(person) {
+  return Boolean(person && person.media
+    && (person.media.mic || person.media.camera || person.media.screen));
+}
+
+function personDistance(person) {
+  return Math.hypot(person.x - kaique.x, person.y - kaique.y);
+}
+
+/* Sonda o servidor uma vez: LiveKit configurado ou WebRTC direto. */
+async function probeTransport() {
+  if (voice.transport !== 'unknown') return voice.transport;
+  if (!voice.transportPromise) {
+    voice.transportPromise = (async () => {
+      try {
+        const res = await api('/api/livekit', {
+          method: 'POST',
+          body: JSON.stringify({ clientId: presenceClientId }),
+        });
+        if (res.ok && res.data.configured && res.data.url && res.data.token) {
+          voice.livekit = {
+            url: res.data.url, token: res.data.token,
+            expiresAt: Number(res.data.expiresAt || 0),
+          };
+          voice.transport = 'livekit';
+        } else {
+          voice.transport = 'webrtc';
+        }
+      } catch {
+        voice.transport = 'webrtc';
+      }
+      if (voice.transport === 'webrtc' && voice.on && !voice.pollTimer) {
+        voice.pollTimer = setInterval(pollVoiceSignals, 1500);
+        pollVoiceSignals();
+      }
+      voiceProximity();
+      return voice.transport;
+    })();
+  }
+  return voice.transportPromise;
+}
+
+async function startProximitySession() {
   if (!proximitySupported()) return false;
-  voice.on = true;
-  voice.pollTimer = setInterval(pollVoiceSignals, 1500);
-  voice.proxTimer = setInterval(voiceProximity, 1000);
-  pollVoiceSignals();
+  if (!voice.on) {
+    voice.on = true;
+    voice.proxTimer = setInterval(voiceProximity, 1000);
+  }
+  await probeTransport();
   voiceProximity();
   return true;
+}
+
+/* LiveKit falhou de vez nesta sessão: volta pro WebRTC direto sem
+   derrubar as mídias locais já ligadas. */
+function fallbackToWebRTC() {
+  if (voice.transport === 'webrtc') return;
+  voice.transport = 'webrtc';
+  disconnectLiveKit();
+  if (!voice.pollTimer) {
+    voice.pollTimer = setInterval(pollVoiceSignals, 1500);
+    pollVoiceSignals();
+  }
+  if (!voice.livekitFallbackWarned) {
+    voice.livekitFallbackWarned = true;
+    toast('LiveKit não conectou; voz/câmera/tela seguem pela conexão direta.', 'warn');
+  }
+  voiceProximity();
+}
+
+async function freshLiveKitToken() {
+  if (voice.livekit && voice.livekit.expiresAt > Date.now() + 60_000) {
+    return voice.livekit;
+  }
+  const res = await api('/api/livekit', {
+    method: 'POST',
+    body: JSON.stringify({ clientId: presenceClientId }),
+  });
+  if (!res.ok || !res.data.configured || !res.data.token) {
+    throw new Error('livekit_not_configured');
+  }
+  voice.livekit = {
+    url: res.data.url, token: res.data.token,
+    expiresAt: Number(res.data.expiresAt || 0),
+  };
+  return voice.livekit;
+}
+
+function livekitPersonId(participant) {
+  try {
+    const metadata = JSON.parse(participant.metadata || '{}');
+    if (metadata.personId) return String(metadata.personId);
+  } catch { /* metadata é opcional */ }
+  return String(participant.identity || '').split(':')[0];
+}
+
+function cleanupLiveKitRemote(identity) {
+  const remote = voice.livekitRemote.get(identity);
+  if (!remote) return;
+  if (remote.audioEl) { remote.audioEl.srcObject = null; remote.audioEl.remove(); }
+  for (const tile of remote.tiles.values()) tile.remove();
+  voice.livekitRemote.delete(identity);
+  refreshVideoDock();
+}
+
+function cleanupLiveKitRoom() {
+  for (const identity of [...voice.livekitRemote.keys()]) cleanupLiveKitRemote(identity);
+  voice.livekitSpeaking.clear();
+  voice.livekitRoom = null;
+  voice.livekitIdleSince = 0;
+}
+
+function noteLiveKitFailure() {
+  const now = Date.now();
+  voice.livekitFailures = voice.livekitFailures.filter((at) => now - at < 60_000);
+  voice.livekitFailures.push(now);
+  if (voice.livekitFailures.length >= 2) fallbackToWebRTC();
+}
+
+async function connectLiveKit() {
+  if (voice.livekitRoom || voice.livekitConnecting) return voice.livekitConnecting;
+  voice.livekitConnecting = (async () => {
+    let room = null;
+    try {
+      if (!voice.livekitSdk) {
+        voice.livekitSdk = await import(LIVEKIT_SDK_URL);
+      }
+      const { Room, RoomEvent } = voice.livekitSdk;
+      const { url, token } = await freshLiveKitToken();
+      room = new Room({ adaptiveStream: true, dynacast: true });
+      room
+        .on(RoomEvent.TrackSubscribed, handleLiveKitTrackSubscribed)
+        .on(RoomEvent.TrackUnsubscribed, handleLiveKitTrackUnsubscribed)
+        .on(RoomEvent.TrackPublished, (publication, participant) => {
+          publication.setSubscribed(livekitShouldSubscribe(participant));
+        })
+        .on(RoomEvent.ParticipantDisconnected, (participant) => {
+          cleanupLiveKitRemote(participant.identity);
+        })
+        .on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
+          voice.livekitSpeaking = new Set(
+            speakers.filter((speaker) => livekitShouldSubscribe(speaker))
+              .map((speaker) => livekitPersonId(speaker)),
+          );
+        })
+        .on(RoomEvent.Disconnected, () => {
+          const intentional = voice.livekitIntentionalLeave;
+          voice.livekitIntentionalLeave = false;
+          cleanupLiveKitRoom();
+          if (!intentional && voice.transport === 'livekit') {
+            // Token vencido ou queda de rede: a proximidade tenta
+            // reconectar com token novo; falhando de novo, WebRTC.
+            noteLiveKitFailure();
+            voiceProximity();
+          }
+        });
+      // autoSubscribe desligado: quem manda é a proximidade no mapa.
+      await room.connect(url, token, { autoSubscribe: false });
+      voice.livekitRoom = room;
+      voice.livekitFailures = [];
+      await publishLocalTracksToLiveKit();
+      updateLiveKitSubscriptions();
+      room.startAudio().catch(() => { /* autoplay depende do aparelho */ });
+      return true;
+    } catch {
+      if (room) room.disconnect().catch(() => {});
+      cleanupLiveKitRoom();
+      noteLiveKitFailure();
+      return false;
+    } finally {
+      voice.livekitConnecting = null;
+    }
+  })();
+  return voice.livekitConnecting;
+}
+
+function disconnectLiveKit() {
+  const room = voice.livekitRoom;
+  if (!room) return;
+  voice.livekitIntentionalLeave = true;
+  cleanupLiveKitRoom();
+  room.disconnect().catch(() => {});
+}
+
+function livekitShouldSubscribe(participant) {
+  const personId = livekitPersonId(participant);
+  if (!personId || personId === state.myId) return false;
+  const person = state.people.find((p) => p.id === personId);
+  return Boolean(person && personDistance(person) <= VOICE_NEAR);
+}
+
+function updateLiveKitSubscriptions() {
+  const room = voice.livekitRoom;
+  if (!room) return;
+  for (const participant of room.remoteParticipants.values()) {
+    const personId = livekitPersonId(participant);
+    const person = state.people.find((p) => p.id === personId);
+    const dist = person ? personDistance(person) : Infinity;
+    const near = personId !== state.myId && dist <= VOICE_NEAR;
+    const far = personId === state.myId || dist > VOICE_FAR;
+    for (const publication of participant.trackPublications.values()) {
+      if (near && !publication.isSubscribed) publication.setSubscribed(true);
+      else if (far && publication.isSubscribed) publication.setSubscribed(false);
+    }
+    const remote = voice.livekitRemote.get(participant.identity);
+    if (remote && remote.audioEl && Number.isFinite(dist)) {
+      remote.audioEl.volume = Math.max(0.08, Math.min(1, 1.25 - dist / VOICE_FAR));
+    }
+    if (far) cleanupLiveKitRemote(participant.identity);
+  }
+}
+
+function handleLiveKitTrackSubscribed(track, publication, participant) {
+  if (!livekitShouldSubscribe(participant)) {
+    publication.setSubscribed(false);
+    return;
+  }
+  const personId = livekitPersonId(participant);
+  const person = state.people.find((p) => p.id === personId);
+  const label = person ? person.name : (participant.name || 'Perto de você');
+  let remote = voice.livekitRemote.get(participant.identity);
+  if (!remote) {
+    remote = { personId, audioEl: null, remoteStream: null, tiles: new Map() };
+    voice.livekitRemote.set(participant.identity, remote);
+  }
+  if (track.kind === 'audio') {
+    const element = track.attach();
+    element.autoplay = true;
+    const dist = person ? personDistance(person) : VOICE_NEAR;
+    element.volume = Math.max(0.08, Math.min(1, 1.25 - dist / VOICE_FAR));
+    document.body.appendChild(element);
+    remote.audioEl = element;
+    remote.remoteStream = element.srcObject
+      || new MediaStream([track.mediaStreamTrack]);
+    return;
+  }
+  if (track.kind === 'video') {
+    const { Track } = voice.livekitSdk;
+    const isScreen = publication.source === Track.Source.ScreenShare;
+    const tileId = `livekit-${participant.identity}-${publication.source || track.sid}`;
+    const tile = videoTile(tileId, isScreen ? `${label} · tela` : label,
+      new MediaStream([track.mediaStreamTrack]), { screen: isScreen });
+    if (tile) remote.tiles.set(tileId, tile);
+  }
+}
+
+function handleLiveKitTrackUnsubscribed(track, publication, participant) {
+  track.detach().forEach((element) => element.remove());
+  const remote = voice.livekitRemote.get(participant.identity);
+  if (!remote) return;
+  if (track.kind === 'audio') {
+    remote.audioEl = null;
+    remote.remoteStream = null;
+  }
+  const tileId = `livekit-${participant.identity}-${publication.source || track.sid}`;
+  const tile = remote.tiles.get(tileId);
+  if (tile) { tile.remove(); remote.tiles.delete(tileId); }
+  if (!remote.audioEl && !remote.tiles.size) {
+    voice.livekitRemote.delete(participant.identity);
+  }
+  refreshVideoDock();
+}
+
+function localTrackSources() {
+  const sources = [];
+  if (voice.stream) sources.push(['microphone', voice.stream]);
+  if (voice.cameraStream) sources.push(['camera', voice.cameraStream]);
+  if (voice.screenStream) sources.push(['screen', voice.screenStream]);
+  return sources;
+}
+
+async function publishLiveKitTrack(track, kind) {
+  const room = voice.livekitRoom;
+  if (!room || !voice.livekitSdk) return;
+  const { Track } = voice.livekitSdk;
+  const source = {
+    microphone: Track.Source.Microphone,
+    camera: Track.Source.Camera,
+    screen: Track.Source.ScreenShare,
+  }[kind];
+  await room.localParticipant.publishTrack(track, {
+    name: kind, source, simulcast: kind !== 'microphone',
+  });
+}
+
+async function publishLocalTracksToLiveKit() {
+  for (const [kind, stream] of localTrackSources()) {
+    for (const track of stream.getTracks()) {
+      await publishLiveKitTrack(track, kind).catch(() => {});
+    }
+  }
+}
+
+/* Liga uma trilha local no transporte atual (LiveKit ou peers WebRTC).
+   No LiveKit, se a sala ainda não conectou (ninguém perto), a trilha
+   é publicada quando a proximidade conectar. */
+async function attachLocalTrack(track, stream, kind) {
+  if (voice.transport === 'livekit') {
+    if (voice.livekitRoom) await publishLiveKitTrack(track, kind).catch(() => {});
+    return;
+  }
+  for (const [id, peer] of voice.peers) {
+    peer.pc.addTrack(track, stream);
+    renegotiatePeer(id, peer);
+  }
+}
+
+function detachLocalTrack(track) {
+  if (voice.transport === 'livekit') {
+    if (voice.livekitRoom) {
+      voice.livekitRoom.localParticipant.unpublishTrack(track, false).catch(() => {});
+    }
+    return;
+  }
+  for (const [id, peer] of voice.peers) {
+    const sender = peer.pc.getSenders().find((item) => item.track === track);
+    if (sender) {
+      try { peer.pc.removeTrack(sender); } catch { /* já removida */ }
+      renegotiatePeer(id, peer);
+    }
+  }
 }
 
 function updateVoiceButton() {
@@ -4659,7 +5065,7 @@ async function toggleVoice() {
     toast('Microfone não liberado. Permita o microfone no navegador para usar a voz.', 'warn');
     return;
   }
-  if (!startProximitySession()) {
+  if (!(await startProximitySession())) {
     stream.getTracks().forEach((track) => track.stop());
     toast('Este navegador não suporta conexão por proximidade (WebRTC).', 'warn');
     return;
@@ -4668,13 +5074,11 @@ async function toggleVoice() {
   voice.micOn = true;
   for (const track of stream.getTracks()) {
     track.addEventListener('ended', () => stopMicrophone(false));
-    for (const [id, peer] of voice.peers) {
-      peer.pc.addTrack(track, stream);
-      renegotiatePeer(id, peer);
-    }
+    await attachLocalTrack(track, stream, 'microphone');
   }
   updateVoiceButton();
   setupLocalSpeaking();
+  heartbeat();
   voiceProximity();
   toast('Voz ligada. Chegue perto de alguém presente para conversar; afaste para silenciar.');
 }
@@ -4686,17 +5090,13 @@ function stopMicrophone(announce = true) {
   voice.localAnalyser = null;
   if (stream) {
     for (const track of stream.getTracks()) {
-      for (const [id, peer] of voice.peers) {
-        const sender = peer.pc.getSenders().find((item) => item.track === track);
-        if (sender) {
-          try { peer.pc.removeTrack(sender); } catch { /* já removida */ }
-          renegotiatePeer(id, peer);
-        }
-      }
+      detachLocalTrack(track);
       track.stop();
     }
   }
   updateVoiceButton();
+  heartbeat();
+  voiceProximity();
   if (announce) {
     toast(voice.cameraStream || voice.screenStream
       ? 'Voz desligada. Câmera/tela continuam ligadas.'
@@ -4778,8 +5178,9 @@ async function renegotiatePeer(id, peer) {
 }
 
 /* Câmera e tela por proximidade, independentes do microfone.
-   Só ligam com permissão explícita; nada é gravado. Sem TURN pago:
-   em rede muito fechada podem não conectar. */
+   Só ligam com permissão explícita; nada é gravado. Com LiveKit
+   configurado passam pelo servidor de mídia; sem ele, WebRTC direto
+   (em rede muito fechada pode não conectar). */
 async function toggleMedia(kind) {
   const key = kind === 'camera' ? 'cameraStream' : 'screenStream';
   if (voice[key]) { stopMedia(kind, true); return; }
@@ -4802,8 +5203,8 @@ async function toggleMedia(kind) {
       : 'Compartilhamento de tela cancelado ou não suportado neste aparelho.', 'warn');
     return;
   }
-  // Só a sessão de sinalização é necessária — microfone não é pedido.
-  if (!startProximitySession()) {
+  // Só a sessão de proximidade é necessária — microfone não é pedido.
+  if (!(await startProximitySession())) {
     stream.getTracks().forEach((track) => track.stop());
     toast('Este navegador não suporta conexão por proximidade (WebRTC).', 'warn');
     return;
@@ -4811,37 +5212,31 @@ async function toggleMedia(kind) {
   voice[key] = stream;
   for (const track of stream.getTracks()) {
     track.addEventListener('ended', () => stopMedia(kind, true));
-    for (const [id, peer] of voice.peers) {
-      peer.pc.addTrack(track, stream);
-      renegotiatePeer(id, peer);
-    }
+    await attachLocalTrack(track, stream, kind);
   }
   videoTile(`local-${kind}`, kind === 'camera' ? 'Você' : 'Sua tela', stream,
     { local: kind === 'camera', screen: kind === 'screen' });
   updateMediaButton(kind);
+  heartbeat();
   voiceProximity();
   toast(kind === 'camera'
     ? 'Câmera ligada. Quem estiver perto vê você; afaste para sair do vídeo.'
     : 'Tela compartilhada com quem estiver perto. Toque em Tela de novo para parar.');
 }
 
-function stopMedia(kind, renegotiate) {
+function stopMedia(kind) {
   const key = kind === 'camera' ? 'cameraStream' : 'screenStream';
   const stream = voice[key];
   if (!stream) return;
   voice[key] = null;
   for (const track of stream.getTracks()) {
-    for (const [id, peer] of voice.peers) {
-      const sender = peer.pc.getSenders().find((item) => item.track === track);
-      if (sender) {
-        try { peer.pc.removeTrack(sender); } catch { /* já removida */ }
-        if (renegotiate) renegotiatePeer(id, peer);
-      }
-    }
+    detachLocalTrack(track);
     track.stop();
   }
   removeVideoTile(`local-${kind}`);
   updateMediaButton(kind);
+  heartbeat();
+  voiceProximity();
 }
 
 function updateMediaButton(kind) {
@@ -4919,8 +5314,40 @@ function createVoicePeer(id) {
   return peer;
 }
 
+/* Proximidade no LiveKit: conecta na sala só quando alguém perto tem
+   mídia ligada (ou eu tenho e há alguém perto para ouvir/ver), assina
+   só quem está perto e desconecta depois de 10s sem ninguém por perto
+   com mídia — economiza os minutos do plano gratuito. */
+function livekitProximity() {
+  const others = state.people.filter((p) => p.id !== state.myId);
+  const near = others.filter((person) => personDistance(person) <= VOICE_NEAR);
+  const withinFar = others.filter((person) => personDistance(person) <= VOICE_FAR);
+  const wanted = near.length > 0
+    && (localMediaOn() || near.some((person) => personMediaOn(person)));
+  const stillWanted = withinFar.length > 0
+    && (localMediaOn() || withinFar.some((person) => personMediaOn(person)));
+
+  if (wanted && !voice.livekitRoom && !voice.livekitConnecting) {
+    connectLiveKit();
+  }
+  if (voice.livekitRoom) {
+    updateLiveKitSubscriptions();
+    if (stillWanted) {
+      voice.livekitIdleSince = 0;
+    } else if (!voice.livekitIdleSince) {
+      voice.livekitIdleSince = Date.now();
+    } else if (Date.now() - voice.livekitIdleSince > 10_000) {
+      disconnectLiveKit();
+    }
+  }
+}
+
 async function voiceProximity() {
-  if (!voice.on) return;
+  if (!voice.on || voice.transport === 'unknown') return;
+  if (voice.transport === 'livekit') {
+    livekitProximity();
+    return;
+  }
   const others = state.people.filter((p) => p.id !== state.myId);
   for (const person of others) {
     const dist = Math.hypot(person.x - kaique.x, person.y - kaique.y);
@@ -4950,7 +5377,7 @@ async function voiceProximity() {
 }
 
 async function pollVoiceSignals() {
-  if (!voice.on) return;
+  if (!voice.on || voice.transport !== 'webrtc') return;
   const res = await api('/api/voice');
   if (!res.ok) return;
   for (const signal of res.data.signals || []) {
@@ -5065,8 +5492,8 @@ async function enterOffice() {
   const ok = await loadOfficeData();
   if (!ok) return;
   startSocial();
-  // Sinalização de proximidade sem pedir microfone/câmera: assim quem
-  // só recebe câmera/tela de outra pessoa já está conectado.
+  // Proximidade sem pedir microfone/câmera: sonda LiveKit x WebRTC e
+  // conecta quando alguém perto ligar mídia (ou eu ligar a minha).
   startProximitySession();
   if (state.inviteNotice) {
     toast(state.inviteNotice, 'warn');

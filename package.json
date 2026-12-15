@@ -10,7 +10,7 @@
     "dev": "node scripts/dev-server.mjs",
     "hash": "node scripts/hash-password.mjs",
     "start": "node scripts/dev-server.mjs",
-    "test": "node scripts/check.mjs"
+    "test": "node scripts/check.mjs && node scripts/test-livekit.mjs"
   },
   "type": "module",
   "version": "1.0.0",

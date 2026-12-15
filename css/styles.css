@@ -485,3 +485,210 @@ label { display: block; font-weight: 600; font-size: 13px; margin: 14px 0 6px; }
 .wb-tools label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
 .wb-tools input[type="color"] { width: 42px; height: 30px; padding: 0; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
 #wb-live { color: #2e9e5b; font-weight: 700; }
+
+/* ============================================================
+   Responsivo Safari iOS + detecção computador x celular
+   (14/12/2026 — teste real do Kaique no iPhone)
+   html[data-device] vem do script no index.html: phone/tablet
+   por pointer coarse + menor lado; desktop por pointer fine.
+   ============================================================ */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
+html, body {
+  width: 100%; max-width: 100%;
+  height: 100vh; height: 100dvh; height: var(--app-height, 100dvh);
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+body { position: relative; }
+img, video, canvas { max-width: 100%; }
+button { touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+input, textarea { -webkit-user-select: text; user-select: text; }
+
+/* App ocupa exatamente a altura visível (barra do Safari incluída). */
+#app { height: 100vh; height: 100dvh; height: var(--app-height, 100dvh); max-width: 100vw; overflow: hidden; }
+.stage { min-width: 0; overflow: hidden; }
+
+/* Login: rolável de verdade e compacto no celular (antes o cartão
+   tinha 906px em tela de 844px e o fim ficava cortado sem rolar). */
+.auth-screen {
+  height: 100vh; height: 100dvh; height: var(--app-height, 100dvh);
+  min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  padding: calc(16px + var(--safe-top)) calc(16px + var(--safe-right))
+           calc(16px + var(--safe-bottom)) calc(16px + var(--safe-left));
+}
+.auth-card { margin: auto; }
+html.is-phone .auth-card { padding: 20px 18px; border-radius: 18px; }
+html.is-phone .auth-logo { width: 118px; margin-bottom: 12px; }
+html.is-phone .auth-hero { flex-direction: row; text-align: left; gap: 14px; margin-bottom: 12px; }
+html.is-phone .auth-ella-photo { width: 74px; height: 94px; border-radius: 14px; }
+html.is-phone .auth-hero-text h1 { font-size: 24px; }
+html.is-phone .auth-ella-name, html.is-phone .auth-subtitle { font-size: 14px; }
+@media (max-height: 500px) {
+  .auth-card { padding: 18px 22px; }
+  .auth-logo { width: 104px; margin-bottom: 10px; }
+  .auth-hero { flex-direction: row; text-align: left; margin-bottom: 10px; }
+  .auth-ella-photo { width: 68px; height: 86px; }
+}
+
+/* Barras com safe-area dos quatro lados (notch/home indicator). */
+.topbar {
+  padding-top: calc(8px + var(--safe-top));
+  padding-left: calc(14px + var(--safe-left));
+  padding-right: calc(14px + var(--safe-right));
+  max-width: 100vw;
+}
+.bottombar {
+  padding-left: calc(14px + var(--safe-left));
+  padding-right: calc(14px + var(--safe-right));
+  padding-bottom: calc(8px + var(--safe-bottom));
+  max-width: 100vw;
+}
+.search-box { min-width: 0; }
+.brand { flex: none; }
+
+/* Desktop: ações rolam dentro da própria faixa e o zoom fica
+   sempre visível (antes, em 1280px, o zoom caía fora da tela). */
+@media (min-width: 1100px) {
+  .bottombar { overflow-x: visible; }
+  .bottom-actions {
+    flex: 1 1 auto; min-width: 0; margin: 0; overflow-x: auto;
+    scrollbar-width: thin; padding-bottom: 2px;
+  }
+  .bottom-actions .btn { flex: none; }
+  .zoom-controls { flex: none; }
+}
+
+/* Celular/tablet de toque: alvos de 44px e fonte 16px em TODOS os
+   campos (inclusive o select de status, que estava 14px e dava
+   zoom automático no Safari). */
+html.is-touch .btn { min-height: 44px; }
+html.is-touch input, html.is-touch select, html.is-touch textarea { font-size: 16px; }
+html.is-touch .kaique-status select { font-size: 16px; min-height: 36px; }
+html.is-touch .zoom-controls .btn { width: 44px; height: 44px; padding: 0; font-size: 18px; }
+html.is-touch .emotes button { width: 42px; height: 42px; }
+.panel-body { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.panel-body a { overflow-wrap: anywhere; }
+.bottom-actions { scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; }
+.bottom-actions .btn { scroll-snap-align: start; }
+
+/* Joystick só em aparelho de toque; desktop usa mouse/WASD. */
+html.is-desktop .joystick { display: none !important; }
+html.is-phone .joystick, html.is-tablet .joystick { display: block; }
+
+/* ---------- Celular (retrato e paisagem) ---------- */
+html.is-phone .topbar { gap: 8px; }
+html.is-phone .brand-text { display: none; }
+html.is-phone .brand-ella-photo { display: none; }
+html.is-phone .brand-logo { width: 34px; height: 34px; }
+html.is-phone #btn-participants { display: none; }
+html.is-phone .search-box { flex: 1 1 auto; max-width: none; }
+html.is-phone .ella-hud {
+  top: 8px; left: calc(8px + var(--safe-left));
+  max-width: calc(100% - 118px); padding: 3px 9px 3px 3px;
+}
+html.is-phone .ella-hud img { width: 26px; height: 26px; }
+html.is-phone #minimap {
+  top: 8px; right: calc(8px + var(--safe-right)); width: 92px; height: 64px;
+}
+html.is-phone .video-dock { top: 80px; right: calc(8px + var(--safe-right)); width: 118px; }
+html.is-phone .toast { top: calc(10px + var(--safe-top)); max-width: calc(100% - 24px); }
+
+/* Controles do mapa sem se cobrir: emotes embaixo, microfone e
+   joystick logo acima deles, tudo dentro da safe-area. */
+html.is-phone .emotes {
+  flex-direction: row; right: calc(8px + var(--safe-right)); bottom: 8px; gap: 5px;
+}
+html.is-phone #btn-mic-big {
+  width: 64px; height: 64px; font-size: 30px;
+  right: calc(10px + var(--safe-right)); bottom: 60px;
+}
+html.is-phone .joystick {
+  width: 98px; height: 98px;
+  left: calc(12px + var(--safe-left)); bottom: 58px;
+}
+html.is-phone .prompt {
+  bottom: 168px; max-width: calc(100% - 32px);
+  white-space: normal; text-align: center;
+}
+html.is-phone .stage:has(.panel:not([hidden])) .joystick,
+html.is-phone .stage:has(.panel:not([hidden])) .emotes,
+html.is-phone .stage:has(.panel:not([hidden])) #btn-mic-big,
+html.is-phone .stage:has(.panel:not([hidden])) #minimap { display: none; }
+
+/* Painel vira bottom-sheet de verdade no celular. */
+html.is-phone .panel {
+  top: auto; left: calc(8px + var(--safe-left)); right: calc(8px + var(--safe-right));
+  bottom: 8px; width: auto; resize: none;
+  max-height: min(78dvh, calc(100% - 16px));
+  border-radius: 18px;
+}
+html.is-phone .panel-head { padding: 10px 14px; }
+html.is-phone .panel-body { padding: 14px 14px calc(14px + var(--safe-bottom)); }
+html.is-phone .appearance-grid { grid-template-columns: 1fr; }
+html.is-phone .shortcut-grid { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); }
+html.is-phone .chat-list { max-height: 40dvh; }
+html.is-phone .agent-hero img { width: 76px; height: 98px; }
+
+/* Barra inferior do celular: duas linhas compactas, ações com
+   rolagem horizontal própria e Voz/Chat/Tarefas primeiro. */
+html.is-phone .bottombar { flex-wrap: wrap; overflow-x: visible; row-gap: 6px; column-gap: 10px; }
+html.is-phone .kaique-status { order: 1; gap: 8px; }
+html.is-phone .kaique-avatar { width: 34px; height: 34px; }
+html.is-phone .kaique-status strong { font-size: 12px; }
+html.is-phone .kaique-status select { width: 128px; }
+html.is-phone .zoom-controls { order: 2; margin-left: auto; }
+html.is-phone .bottom-actions {
+  order: 3; flex: 1 1 100%; margin: 0; overflow-x: auto; padding-bottom: 2px;
+  scrollbar-width: none;
+}
+html.is-phone .bottom-actions::-webkit-scrollbar { display: none; }
+html.is-phone #btn-voice { order: -3; }
+html.is-phone #btn-chat { order: -2; }
+html.is-phone #btn-tasks { order: -1; }
+html.is-phone .bottom-actions .btn { flex: none; padding: 9px 12px; font-size: 13.5px; }
+
+/* Celular deitado: altura é o recurso escasso — barras viram uma
+   linha só e os controles encolhem sem sair da tela (antes os
+   emotes começavam acima da tela e o painel vazava do palco). */
+@media (max-height: 500px) {
+  html.is-phone .topbar { padding-top: calc(4px + var(--safe-top)); padding-bottom: 4px; }
+  html.is-phone .brand-logo { width: 30px; height: 30px; }
+  html.is-phone .bottombar { flex-wrap: nowrap; row-gap: 0; padding-top: 5px; }
+  html.is-phone .kaique-status strong { display: none; }
+  html.is-phone .kaique-status select { width: 112px; }
+  html.is-phone .bottom-actions { order: 2; flex: 1 1 auto; min-width: 0; }
+  html.is-phone .zoom-controls { order: 3; margin-left: 0; }
+  html.is-phone .joystick { width: 84px; height: 84px; bottom: 54px; }
+  html.is-phone #btn-mic-big { width: 54px; height: 54px; font-size: 25px; bottom: 56px; }
+  html.is-phone .emotes button { width: 38px; height: 38px; font-size: 17px; }
+  html.is-phone #minimap { width: 82px; height: 57px; }
+  html.is-phone .video-dock { top: 72px; width: 104px; }
+  html.is-phone .prompt { bottom: 118px; }
+  html.is-phone .panel {
+    top: 8px; left: auto; right: calc(8px + var(--safe-right)); bottom: 8px;
+    width: min(360px, 56vw); max-height: none;
+  }
+}
+
+/* Tablet de toque: painel lateral confortável, joystick presente. */
+html.is-tablet .panel { width: min(380px, calc(100% - 24px)); }
+html.is-tablet .joystick { left: calc(18px + var(--safe-left)); bottom: 18px; }
+
+/* PWA instalado (standalone): sem barra do Safari, safe-area manda. */
+html.is-standalone .topbar { padding-top: calc(10px + var(--safe-top)); }
+
+@media (max-width: 360px) {
+  html.is-phone .auth-logo { width: 96px; }
+  html.is-phone .auth-ella-photo { width: 62px; height: 80px; }
+  html.is-phone .auth-card { padding: 16px 14px; }
+}
+@media (max-height: 500px) {
+  html.is-phone .brand-text { display: flex; }
+  html.is-phone .search-box { max-width: 340px; margin-left: auto; }
+}

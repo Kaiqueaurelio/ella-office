@@ -6,10 +6,52 @@
 <title>Ella Office — Escritório de IA da Decode</title>
 <meta name="description" content="Ella Office — escritório virtual open source para equipes de agentes de IA. Instância da Decode Analytics: ande pelo mapa, fale com os agentes e delegue tarefas reais.">
 <link rel="icon" type="image/svg+xml" href="/icon.svg">
-<link rel="stylesheet" href="/css/styles.css?v=20261214q">
+<link rel="stylesheet" href="/css/styles.css?v=20261214r">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b1e3a">
-<link rel="apple-touch-icon" href="/icon.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Ella Office">
+<meta name="format-detection" content="telephone=no">
+<script>
+/* Detecção de aparelho (computador x celular) antes da primeira pintura:
+   combina pointer (toque x mouse), largura/altura e modo standalone.
+   O CSS e o app.js leem html[data-device]/.is-phone/.is-desktop. */
+(function () {
+  var rootEl = document.documentElement;
+  function detect() {
+    var w = window.innerWidth || 0, h = window.innerHeight || 0;
+    var coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    var fine = window.matchMedia && window.matchMedia('(pointer: fine)').matches;
+    /* Toque de verdade = pointer coarse. Notebook com tela sensível
+       ao toque tem pointer fine (mouse) e continua computador. */
+    var touch = !!coarse;
+    var minSide = Math.min(w, h);
+    var device = 'desktop';
+    if (touch && minSide <= 600) device = 'phone';
+    else if (touch && minSide <= 1024) device = 'tablet';
+    else if (!fine && w <= 720) device = 'phone';
+    var standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
+      || window.navigator.standalone === true;
+    rootEl.dataset.device = device;
+    rootEl.dataset.orientation = w >= h ? 'landscape' : 'portrait';
+    rootEl.classList.toggle('is-phone', device === 'phone');
+    rootEl.classList.toggle('is-tablet', device === 'tablet');
+    rootEl.classList.toggle('is-desktop', device === 'desktop');
+    rootEl.classList.toggle('is-touch', !!touch);
+    rootEl.classList.toggle('is-standalone', !!standalone);
+    var vh = (window.visualViewport && window.visualViewport.height) || h;
+    rootEl.style.setProperty('--app-height', Math.round(vh) + 'px');
+    window.ELLA_DEVICE = { device: device, touch: !!touch, standalone: !!standalone, width: w, height: h };
+  }
+  detect();
+  window.addEventListener('resize', detect);
+  window.addEventListener('orientationchange', function () { setTimeout(detect, 60); setTimeout(detect, 320); });
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', detect);
+})();
+</script>
 </head>
 <body>
 
@@ -165,11 +207,11 @@
   </footer>
 </div>
 
-<script src="/js/ella-avatar.js?v=20261214q"></script>
-<script src="/js/characters.js?v=20261214q"></script>
+<script src="/js/ella-avatar.js?v=20261214r"></script>
+<script src="/js/characters.js?v=20261214r"></script>
 <script>document.getElementById("kaique-hud-avatar").src = (window.CHAR_AVATARS || {}).kaique || "";</script>
 <script>document.querySelectorAll("[data-ella-avatar]").forEach((img) => { img.src = window.ELLA_AVATAR_DATA_URI; });</script>
-<script type="module" src="/js/app.js?v=20261214q"></script>
+<script type="module" src="/js/app.js?v=20261214r"></script>
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
