@@ -1,10 +1,10 @@
 // Service worker do Ella Office: cache só do app shell.
 // Nunca cacheia /api (tarefas, chat e dados sensíveis ficam fora).
-const CACHE = 'ella-office-shell-v10';
+const CACHE = 'ella-office-shell-v11';
 const SHELL = [
-  '/', '/index.html', '/css/styles.css?v=20261214i',
-  '/js/app.js?v=20261214i', '/js/agents-seed.js?v=20261214i', '/js/voice-profiles.js?v=20261214i', '/js/ella-avatar.js?v=20261214i', '/js/characters.js?v=20261214i',
-  '/manifest.webmanifest', '/icon.svg', '/icon-maskable.svg',
+  '/', '/index.html', '/css/styles.css?v=20261214j',
+  '/js/app.js?v=20261214j', '/js/agents-seed.js?v=20261214j', '/js/voice-profiles.js?v=20261214j', '/js/ella-avatar.js?v=20261214j', '/js/characters.js?v=20261214j',
+  '/manifest.webmanifest', '/icon.svg', '/icon-maskable.svg', '/assets/decode-logo.svg', '/assets/podka-logo.svg', '/assets/decode-symbol.svg', '/assets/favicon-64.png', '/assets/apple-touch-icon.png', '/assets/icon-192.png', '/assets/icon-512.png', '/assets/icon-maskable-192.png', '/assets/icon-maskable-512.png',
 ];
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()));

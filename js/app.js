@@ -212,6 +212,7 @@ function buildMap() {
 
   // Recepção: balcão e sofá. Área comum: mesa da copa, sofá, geladeira.
   const rec = ROOMS.find((r) => r.id === 'recepcao');
+  furniture.push({ type: 'decode-sign', x: rec.x + 10, y: rec.y, w: 8, h: 2 });
   furniture.push({ type: 'counter', x: rec.x + 11, y: rec.y + 2, w: 6, h: 1 });
   blockRect(rec.x + 11, rec.y + 2, 6, 1);
   furniture.push({ type: 'sofa', x: rec.x + 2, y: rec.y + 4, w: 5, h: 1 });
@@ -234,8 +235,8 @@ function buildMap() {
   const studio = ROOMS.find((r) => r.id === 'estudio-podka');
   furniture.push({ type: 'acoustic', x: studio.x + 2, y: studio.y + 1, w: 8, h: 1 });
   furniture.push({ type: 'acoustic', x: studio.x + 18, y: studio.y + 1, w: 8, h: 1 });
-  furniture.push({ type: 'podka-sign', x: studio.x + 11, y: studio.y + 1, w: 6, h: 1 });
-  furniture.push({ type: 'noar-sign', x: studio.x + 12, y: studio.y + 2, w: 4, h: 1 });
+  furniture.push({ type: 'podka-sign', x: studio.x + 11, y: studio.y + 1, w: 7, h: 2 });
+  furniture.push({ type: 'noar-sign', x: studio.x + 12, y: studio.y + 3, w: 5, h: 1 });
   furniture.push({ type: 'podcast-table', x: studio.x + 9, y: studio.y + 4, w: 10, h: 2 });
   blockRect(studio.x + 9, studio.y + 4, 10, 2);
   furniture.push({ type: 'sofa', x: studio.x + 2, y: studio.y + 6, w: 5, h: 1 });
@@ -678,6 +679,9 @@ function agentTasks(agentId) {
 
 const canvas = $('#map');
 const ctx = canvas.getContext('2d');
+const decodeLogoImg = new Image(); decodeLogoImg.src = '/assets/decode-logo.svg';
+const decodeSymbolImg = new Image(); decodeSymbolImg.src = '/assets/decode-symbol.svg';
+const podkaLogoImg = new Image(); podkaLogoImg.src = '/assets/podka-logo.svg';
 const minimap = $('#minimap');
 const mmCtx = minimap.getContext('2d');
 
@@ -790,14 +794,14 @@ function drawWalls(view, signsOnly = false) {
     // (canto superior esquerdo) não cobrir o rótulo da sala.
     const signOffset = room.id === 'diretoria' ? 292 : 10;
     const cx = room.x * TILE + signOffset + w / 2;
-    ctx.fillStyle = '#0b1e3a';
+    ctx.fillStyle = room.id === 'estudio-podka' ? '#7c2d12' : '#0b1e3a';
     ctx.beginPath();
     ctx.roundRect(cx - w / 2, cy - 12 * signScale, w, 23 * signScale, 7 * signScale);
     ctx.fill();
-    ctx.fillStyle = '#22d3ee';
+    ctx.fillStyle = room.id === 'estudio-podka' ? '#f97316' : '#22d3ee';
     ctx.fillRect(cx - w / 2, cy + 8 * signScale, w, 3 * signScale);
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(room.name, cx, cy + 3 * signScale);
+    ctx.fillText(room.id === 'estudio-podka' ? '🎙 Estúdio Podka' : room.name, cx, cy + 3 * signScale);
   }
 }
 
@@ -832,10 +836,27 @@ function drawFurnitureItem(f) {
         ctx.fillText('BIG BOSS', x + w / 2, y + 30);
       }
     } else {
+      if (decodeSymbolImg.complete && decodeSymbolImg.naturalWidth) {
+        ctx.save();
+        ctx.beginPath(); ctx.roundRect(x + w / 2 - 52, y + 7, 20, 20, 5); ctx.clip();
+        ctx.drawImage(decodeSymbolImg, x + w / 2 - 52, y + 7, 20, 20);
+        ctx.restore();
+      }
       ctx.fillStyle = '#ffffff';
       ctx.font = '700 11px Arial, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('DECODE', x + w / 2 - 27, y + 21);
       ctx.textAlign = 'center';
-      ctx.fillText('DECODE', x + w / 2, y + 21);
+    }
+  } else if (f.type === 'decode-sign') {
+    // Placa preta arredondada na parede da recepção com o logo real da Decode.
+    ctx.fillStyle = '#000000';
+    ctx.beginPath(); ctx.roundRect(x + 6, y + 3, w - 12, h - 6, 10); ctx.fill();
+    ctx.strokeStyle = 'rgba(34,211,238,.55)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.roundRect(x + 6, y + 3, w - 12, h - 6, 10); ctx.stroke();
+    if (decodeLogoImg.complete && decodeLogoImg.naturalWidth) {
+      const lh = h - 10; const lw = lh * (decodeLogoImg.naturalWidth / decodeLogoImg.naturalHeight);
+      ctx.drawImage(decodeLogoImg, x + (w - lw) / 2, y + 5, lw, lh);
     }
   } else if (f.type === 'meeting-table') {
     ctx.fillStyle = '#6e4525';
@@ -844,10 +865,17 @@ function drawFurnitureItem(f) {
     ctx.beginPath(); ctx.roundRect(x + 10, y + 10, w - 20, h - 20, 9); ctx.fill();
     ctx.fillStyle = '#0b1e3a';
     ctx.beginPath(); ctx.roundRect(x + w / 2 - 30, y + h / 2 - 13, 60, 26, 6); ctx.fill();
-    ctx.fillStyle = '#22d3ee';
-    ctx.font = '800 13px Arial, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('DECODE', x + w / 2, y + h / 2 + 5);
+    if (decodeSymbolImg.complete && decodeSymbolImg.naturalWidth) {
+      ctx.save();
+      ctx.beginPath(); ctx.roundRect(x + w / 2 - 12, y + h / 2 - 12, 24, 24, 6); ctx.clip();
+      ctx.drawImage(decodeSymbolImg, x + w / 2 - 12, y + h / 2 - 12, 24, 24);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = '#22d3ee';
+      ctx.font = '800 13px Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('DECODE', x + w / 2, y + h / 2 + 5);
+    }
     // Cadeiras ao redor.
     ctx.fillStyle = '#24365c';
     for (const seat of meetingSeats()) {
@@ -908,10 +936,17 @@ function drawFurnitureItem(f) {
     ctx.beginPath(); ctx.roundRect(x + 3, y + 3, w - 6, h - 6, 12); ctx.fill();
     ctx.fillStyle = '#3b2a4d';
     ctx.beginPath(); ctx.roundRect(x + 12, y + 10, w - 24, h - 20, 9); ctx.fill();
-    ctx.fillStyle = '#f97316';
-    ctx.font = '800 14px Arial, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('PODKA', x + w / 2, y + h / 2 + 5);
+    if (podkaLogoImg.complete && podkaLogoImg.naturalWidth) {
+      ctx.save();
+      ctx.beginPath(); ctx.roundRect(x + w / 2 - 17, y + h / 2 - 17, 34, 34, 8); ctx.clip();
+      ctx.drawImage(podkaLogoImg, x + w / 2 - 17, y + h / 2 - 17, 34, 34);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = '#f97316';
+      ctx.font = '800 14px Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('PODKA', x + w / 2, y + h / 2 + 5);
+    }
     for (const side of [-1, 1]) {
       const mx = x + w / 2 + side * (w / 2 - 34);
       const my = y + h / 2;
@@ -945,14 +980,23 @@ function drawFurnitureItem(f) {
       }
     }
   } else if (f.type === 'podka-sign') {
-    ctx.fillStyle = '#111827';
-    ctx.beginPath(); ctx.roundRect(x + 4, y + 1, w - 8, 28, 8); ctx.fill();
+    // Placa da parede com o logo real do Podka Podcast (sem caixa branca).
+    ctx.fillStyle = '#2b2b2b';
+    ctx.beginPath(); ctx.roundRect(x + 4, y + 1, w - 8, h - 4, 10); ctx.fill();
     ctx.strokeStyle = '#f97316'; ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.roundRect(x + 4, y + 1, w - 8, 28, 8); ctx.stroke();
-    ctx.fillStyle = '#f97316';
-    ctx.font = '900 19px Arial, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('🎙 PODKA', x + w / 2, y + 22);
+    ctx.beginPath(); ctx.roundRect(x + 4, y + 1, w - 8, h - 4, 10); ctx.stroke();
+    if (podkaLogoImg.complete && podkaLogoImg.naturalWidth) {
+      const lh = h - 8; const lw = lh * (podkaLogoImg.naturalWidth / podkaLogoImg.naturalHeight);
+      ctx.save();
+      ctx.beginPath(); ctx.roundRect(x + 4, y + 1, w - 8, h - 4, 10); ctx.clip();
+      ctx.drawImage(podkaLogoImg, x + (w - lw) / 2, y + 3, lw, lh);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = '#f97316';
+      ctx.font = '900 19px Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('🎙 PODKA', x + w / 2, y + h / 2 + 7);
+    }
   } else if (f.type === 'noar-sign') {
     const on = Boolean(recordingTask());
     const blink = on && Math.floor(performance.now() / 600) % 2 === 0;
@@ -1439,6 +1483,14 @@ function drawMinimap(view) {
     mmCtx.fillRect(room.x * TILE * sx, room.y * TILE * sy, room.w * TILE * sx, room.h * TILE * sy);
     mmCtx.strokeStyle = '#24365c';
     mmCtx.strokeRect(room.x * TILE * sx, room.y * TILE * sy, room.w * TILE * sx, room.h * TILE * sy);
+  }
+  const podkaRoom = ROOMS.find((r) => r.id === 'estudio-podka');
+  if (podkaRoom) {
+    mmCtx.strokeStyle = '#f97316'; mmCtx.lineWidth = 2;
+    mmCtx.strokeRect(podkaRoom.x * TILE * sx, podkaRoom.y * TILE * sy, podkaRoom.w * TILE * sx, podkaRoom.h * TILE * sy);
+    mmCtx.fillStyle = '#f97316';
+    mmCtx.font = '800 7px Arial, sans-serif'; mmCtx.textAlign = 'center';
+    mmCtx.fillText('🎙 PODKA', (podkaRoom.x + podkaRoom.w / 2) * TILE * sx, (podkaRoom.y + podkaRoom.h / 2) * TILE * sy + 2);
   }
   for (const agent of state.agents) {
     mmCtx.fillStyle = STATUS_INFO[agentStatus(agent.id)].color;
@@ -2243,7 +2295,8 @@ function openPodkaPanel() {
   const rec = recordingTask();
   const heroMiguel = (window.CHAR_AVATARS || {}).miguel;
   const heroElla = (window.CHAR_AVATARS || {}).ella;
-  openPanel('Estúdio Podka', `
+  openPanel('🎙 Estúdio Podka', `
+    <img class="podka-logo" src="/assets/podka-logo.svg" alt="Podka Podcast">
     <div class="agent-hero">
       ${heroElla ? `<img src="${heroElla}" alt="Ella Ribeiro">` : ''}
       ${heroMiguel ? `<img src="${heroMiguel}" alt="Miguel Costa">` : ''}
@@ -3512,8 +3565,8 @@ function openRoomsPanel() {
   const people = state.people.filter((p) => p.id !== state.myId);
   openPanel('Salas e pessoas', `
     <h3>Teleportar para uma sala</h3>
-    ${ROOMS.map((room) => `<button class="participant" type="button" data-teleport="${esc(room.id)}">
-      <span class="who"><strong>${esc(room.name)}</strong></span></button>`).join('')}
+    ${[...ROOMS].sort((a, b) => (a.id === 'estudio-podka' ? -1 : b.id === 'estudio-podka' ? 1 : 0)).map((room) => `<button class="participant" type="button" data-teleport="${esc(room.id)}">
+      <span class="who"><strong>${room.id === 'estudio-podka' ? '🎙 Estúdio Podka — Ella e Miguel gravam aqui' : esc(room.name)}</strong></span></button>`).join('')}
     <h3>Pessoas no escritório agora (${people.length + 1})</h3>
     ${people.length ? people.map((p) => `<div class="chat-msg">
       <small>${esc(p.name)}${p.role === 'guest' ? ' · convidado' : ''}${p.room ? ` · ${esc(p.room)}` : ''}</small>
