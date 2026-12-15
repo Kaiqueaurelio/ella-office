@@ -263,10 +263,20 @@ combinadas e compromissos.
   real da Ella — estiver em andamento. Status do episódio deriva da
   tarefa (a gravar, gravando, gravado aguardando publicação,
   gravado/publicado), sem inventar publicação.
-- **Comando por voz** (botão Falar): reconhecimento de fala do navegador
-  com permissão explícita; “Ella, gravar podcast” cria o episódio e já
-  entra gravando, e “<Nome>, <tarefa>” delega ao agente certo, que
-  responde por voz sintetizada com voz própria e já vai fazer na mesa.
+- **Comando por voz** (microfone grande na tela, fácil no celular, ou
+  botão Falar): um toque e o reconhecimento de fala do navegador ouve,
+  com permissão explícita. “Diego, vem até minha sala” faz o agente
+  andar até perto do Kaique e responder por áudio com voz própria;
+  “Ella, gravar podcast” cria o episódio e já entra gravando; e
+  “<Nome>, precisa fazer tal coisa” cria tarefa real delegada, o agente
+  confirma por áudio e já vai fazer na mesa. Vale para qualquer agente
+  pelo nome e para a Ella (voz feminina).
+- **Cérebro dos agentes via NVIDIA** (`/api/agent-brain`): com
+  `NVIDIA_API_KEY` própria do Ella Office cadastrada no servidor
+  (chave separada por aplicativo, nunca exposta no cliente nem em
+  logs), um modelo NVIDIA interpreta o comando e responde como o
+  agente, usando só o status real informado. Sem a chave, fallback
+  local honesto baseado em status real — sem fingir pensamento de IA.
   Sem suporte a reconhecimento, aviso honesto e o mesmo comando por
   texto. Toda delegação registra a frente de origem (Instagram, vagas,
   WhatsApp, propostas, apps, financeiro, LinkedIn, podcast) e as

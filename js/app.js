@@ -658,6 +658,7 @@ function agentBalloonText(agent) {
     return `Delegando para ${ellaRound.current.agentName}: ${ellaRound.current.title}`;
   }
   if ((celebrateUntil.get(agent.id) || 0) > Date.now()) return '🎉 Tarefa concluída!';
+  if ((summonedUntil.get(agent.id) || 0) > Date.now() && !agent.path.length) return 'Cheguei, Kaique! 👋';
   if (resting.has(agent.id) && !currentTask(agent.id)) return resting.get(agent.id).spot.label;
   const task = currentTask(agent.id);
   if (!task) return null;
@@ -2337,10 +2338,94 @@ async function createDelegatedTask({ title, description, agent, front, original,
   return res;
 }
 
+/* Chamar agente: "Diego, vem até minha sala" — ele anda até perto do
+   Kaique (na Sala do Big Boss ou onde o Kaique estiver), fica lá e
+   responde por áudio com a voz própria. Sem tarefa inventada. */
+const summonedUntil = new Map();
+function summonAgent(agent, replyOverride) {
+  const spotX = kaique.x + 2.2 * TILE;
+  const spotY = kaique.y + 0.4 * TILE;
+  resting.delete(agent.id);
+  agent.path = findPath(agent.x, agent.y, spotX, spotY);
+  agent.seatDir = 'left';
+  summonedUntil.set(agent.id, Date.now() + 60_000);
+  return { agentId: agent.id, reply: replyOverride || 'Já tô indo pra sua sala, Kaique!' };
+}
+function summonMiguel(replyOverride) {
+  const spotX = kaique.x + 2.2 * TILE;
+  const spotY = kaique.y + 0.4 * TILE;
+  miguel.path = findPath(miguel.x, miguel.y, spotX, spotY);
+  miguel.balloon = 'Tô indo, Kaique!';
+  miguel.balloonUntil = Date.now() + 6000;
+  return { agentId: 'miguel', reply: replyOverride || 'Tô indo pra sua sala, Kaique!' };
+}
+const SUMMON_RE = /vem (ate|pra|para|aqui)|vem aqui|chega (aqui|mais perto)|aparece aqui|vem pra minha sala|vem para minha sala/;
+
+/* Cérebro NVIDIA (servidor): interpreta o comando e responde como o
+   agente. Sem chave configurada ou com falha, retorna fallback e o
+   parser local honesto assume. */
+async function askAgentBrain(text) {
+  try {
+    const agents = state.agents.map((a) => ({
+      id: a.id, name: a.name, role: a.role || a.specialty || '',
+      status: agentStatusLabel(a),
+    }));
+    const recording = podkaRecordingTask();
+    const context = recording
+      ? `Ella e Miguel estão gravando o Podka agora: ${recording.title}`
+      : 'Nenhuma gravação do Podka em andamento.';
+    const res = await fetch('/api/agent-brain', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ command: text, agents, context }),
+    });
+    if (!res.ok) return { fallback: true };
+    const data = await res.json();
+    if (!data.configured || data.source !== 'nvidia') return { fallback: true };
+    return data;
+  } catch {
+    return { fallback: true };
+  }
+}
+
 async function runVoiceCommand(rawText) {
   const text = String(rawText || '').trim();
   if (!text) return 'Não ouvi o comando. Tenta de novo ou escreve aqui.';
   const lower = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+  // Cérebro NVIDIA interpreta primeiro; fallback local se sem chave.
+  const brain = await askAgentBrain(text);
+  if (brain && !brain.fallback) {
+    const brainAgent = state.agents.find((a) => a.id === brain.agentId);
+    if (brain.intent === 'summon') {
+      if (brain.agentId === 'miguel') return summonMiguel(brain.reply);
+      if (brainAgent) return summonAgent(brainAgent, brain.reply);
+    }
+    if (brain.intent === 'task' && brainAgent && brain.taskTitle) {
+      const front = detectFront(brain.taskTitle, brainAgent);
+      const res = await createDelegatedTask({
+        title: brain.taskTitle,
+        description: `Tarefa delegada por comando de voz no escritório, frente ${front.label}.`,
+        agent: brainAgent, front, original: text,
+      });
+      return { agentId: brainAgent.id, reply: res.status === 201
+        ? (brain.reply || `Pode deixar, Kaique! Já vou fazer: ${brain.taskTitle}.`)
+        : (res.data.message || 'Não consegui registrar a tarefa agora.') };
+    }
+    if (brain.intent === 'chat' && brain.reply) {
+      return { agentId: brain.agentId === 'miguel' ? 'miguel' : (brainAgent?.id || 'ella'), reply: brain.reply };
+    }
+    // intent podcast cai no fluxo local abaixo (cria episódio e grava).
+  }
+
+  // "Diego, vem até minha sala" — chama o agente sem criar tarefa.
+  if (SUMMON_RE.test(lower)) {
+    if (/^miguel\b/.test(lower)) return summonMiguel();
+    const normName = (v) => v.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const target = state.agents.find((a) => new RegExp(`^${normName(a.name.split(' ')[0])}\\b`).test(lower))
+      || state.agents.find((a) => a.id === 'ella');
+    if (target) return summonAgent(target);
+  }
   // “Ella, gravar podcast [sobre X]” — cria episódio e já entra gravando.
   if (/gravar|grava/.test(lower) && /podka|podcast/.test(lower)) {
     const themeMatch = text.match(/sobre\s+(.+)$/i);
@@ -2407,11 +2492,11 @@ async function runVoiceCommand(rawText) {
   };
 }
 
-function openVoiceCommandPanel() {
+function openVoiceCommandPanel(autoListen = false) {
   currentPanel = { kind: 'voice-command' };
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   openPanel('Falar com o escritório', `
-    <p class="muted">Fale um comando e o agente certo responde por voz e já vai fazer. Exemplos: <strong>“Ella, gravar podcast”</strong>, <strong>“Léo, preparar o post de amanhã”</strong>, <strong>“Bia, conferir as mensagens de venda”</strong>.</p>
+    <p class="muted">Fale um comando e o agente certo responde por voz e já vai fazer. Exemplos: <strong>“Diego, vem até minha sala”</strong>, <strong>“Ella, gravar podcast”</strong>, <strong>“Léo, preparar o post de amanhã”</strong>, <strong>“Bia, conferir as mensagens de venda”</strong>.</p>
     ${Recognition
       ? '<button class="btn btn-primary btn-block" id="voice-listen" type="button">🎤 Falar agora</button><p class="muted" id="voice-status">O microfone só liga quando você apertar, com a permissão do navegador.</p>'
       : '<div class="notice warn"><strong>Este navegador não suporta reconhecimento de fala.</strong> Sem problema: escreva o comando aqui embaixo que funciona do mesmo jeito, e a resposta continua por voz se o navegador tiver síntese.</div>'}
@@ -2434,7 +2519,7 @@ function openVoiceCommandPanel() {
     run($('#voice-command-text').value);
   });
   const listenBtn = $('#voice-listen');
-  if (listenBtn) listenBtn.addEventListener('click', () => {
+  const startListening = () => {
     const recognition = new Recognition();
     recognition.lang = 'pt-BR';
     recognition.interimResults = false;
@@ -2454,7 +2539,11 @@ function openVoiceCommandPanel() {
     };
     recognition.onend = () => { listenBtn.disabled = false; };
     recognition.start();
-  });
+  };
+  if (listenBtn) listenBtn.addEventListener('click', startListening);
+  // Microfone grande: um toque abre e já começa a ouvir (a permissão
+  // continua sendo do navegador; nada grava sem o toque do Kaique).
+  if (autoListen && Recognition) startListening();
 }
 
 function openTasksPanel() {
@@ -2888,7 +2977,9 @@ function bindHud() {
   $('#btn-invites').addEventListener('click', openInvitesPanel);
   $('#btn-objects').addEventListener('click', () => openObjectsPanel());
   const cmdBtn = $('#btn-command');
-  if (cmdBtn) cmdBtn.addEventListener('click', openVoiceCommandPanel);
+  if (cmdBtn) cmdBtn.addEventListener('click', () => openVoiceCommandPanel());
+  const bigMic = $('#btn-mic-big');
+  if (bigMic) bigMic.addEventListener('click', () => openVoiceCommandPanel(true));
   const voiceBtn = $('#btn-voice');
   if (voiceBtn) voiceBtn.addEventListener('click', toggleVoice);
   $('#ella-hud').addEventListener('click', () => openAgentPanel('ella'));

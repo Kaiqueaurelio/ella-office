@@ -1,0 +1,81 @@
+// Cérebro dos agentes via NVIDIA (chave própria do Ella Office).
+// A chave vive SÓ no servidor (env NVIDIA_API_KEY, separada por
+// aplicativo) — nunca vai para o cliente nem para log. Sem chave, o
+// endpoint responde configured:false e o cliente usa o fallback local
+// honesto baseado em status real, sem fingir pensamento de IA.
+import { requireOwner, readBody, sendJson, cleanString } from './_auth.js';
+
+const NVIDIA_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
+
+export default async function handler(req, res) {
+  if (req.method !== 'POST') return sendJson(res, 405, { error: 'Método não permitido.' });
+  const session = await requireOwner(req, res);
+  if (!session) return;
+
+  const body = await readBody(req).catch(() => ({}));
+  const command = cleanString(body.command, 600);
+  const agents = Array.isArray(body.agents) ? body.agents.slice(0, 40) : [];
+  const context = cleanString(body.context, 1200);
+  if (!command) return sendJson(res, 400, { error: 'Comando vazio.' });
+
+  const apiKey = process.env.NVIDIA_API_KEY;
+  if (!apiKey) {
+    return sendJson(res, 200, { configured: false, source: 'local-fallback' });
+  }
+
+  const roster = agents
+    .map((a) => `- ${cleanString(a.id, 40)}: ${cleanString(a.name, 60)} (${cleanString(a.role, 120)}; status real: ${cleanString(a.status, 120)})`)
+    .join('\n');
+  const system = [
+    'Você interpreta comandos de voz do Kaique dentro do escritório virtual Ella Office e responde COMO o agente chamado, em português brasileiro, curto e natural (1-2 frases, será falado em voz alta).',
+    'Agentes disponíveis:',
+    roster,
+    '- miguel: Miguel Costa (co-host do Podka Podcast)',
+    'Intenções possíveis: "summon" (agente vir até a sala do Kaique / perto dele), "task" (passar uma tarefa real para um agente), "podcast" (gravar episódio do Podka com Ella e Miguel), "chat" (conversa/pergunta).',
+    'Regras: nunca invente tarefa concluída, cliente, valor ou publicação; status citado tem que ser o status real informado. Se o comando não nomear agente, o responsável é ella.',
+    context ? `Contexto real agora: ${context}` : '',
+    'Responda SOMENTE com JSON válido: {"intent":"summon|task|podcast|chat","agentId":"id do agente","taskTitle":"título curto da tarefa ou vazio","reply":"resposta falada do agente"}',
+  ].filter(Boolean).join('\n');
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12_000);
+    const response = await fetch(NVIDIA_URL, {
+      method: 'POST',
+      signal: controller.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: process.env.NVIDIA_MODEL || 'meta/llama-3.3-70b-instruct',
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: command },
+        ],
+        temperature: 0.4,
+        max_tokens: 300,
+      }),
+    });
+    clearTimeout(timer);
+    if (!response.ok) {
+      return sendJson(res, 200, { configured: true, source: 'local-fallback', error: `NVIDIA respondeu ${response.status}.` });
+    }
+    const data = await response.json();
+    const text = data?.choices?.[0]?.message?.content || '';
+    const match = text.match(/\{[\s\S]*\}/);
+    if (!match) return sendJson(res, 200, { configured: true, source: 'local-fallback' });
+    const parsed = JSON.parse(match[0]);
+    const intent = ['summon', 'task', 'podcast', 'chat'].includes(parsed.intent) ? parsed.intent : 'chat';
+    return sendJson(res, 200, {
+      configured: true,
+      source: 'nvidia',
+      intent,
+      agentId: cleanString(parsed.agentId, 40) || 'ella',
+      taskTitle: cleanString(parsed.taskTitle, 180),
+      reply: cleanString(parsed.reply, 400),
+    });
+  } catch {
+    return sendJson(res, 200, { configured: true, source: 'local-fallback', error: 'Falha ao chamar a NVIDIA agora.' });
+  }
+}

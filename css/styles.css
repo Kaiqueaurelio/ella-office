@@ -413,3 +413,19 @@ label { display: block; font-weight: 600; font-size: 13px; margin: 14px 0 6px; }
 @media (max-width: 720px) {
   .panel { resize: none; }
 }
+
+
+/* Microfone grande: um toque e fala com qualquer agente pelo nome.
+   Fica acima dos emotes, fácil de acertar no celular. */
+#btn-mic-big {
+  position: absolute; right: 14px; bottom: 118px; z-index: 12;
+  width: 68px; height: 68px; border-radius: 50%; border: 3px solid #fff;
+  background: #e05a8a; color: #fff; font-size: 30px; cursor: pointer;
+  box-shadow: 0 10px 26px rgba(0,0,0,.38);
+  display: grid; place-items: center;
+}
+#btn-mic-big:active { transform: scale(.94); }
+@media (max-width: 720px) {
+  #btn-mic-big { width: 76px; height: 76px; font-size: 34px; right: 12px; bottom: 66px; }
+  .stage:has(.panel:not([hidden])) #btn-mic-big { display: none; }
+}
