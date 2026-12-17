@@ -35,8 +35,8 @@ check('telas desenhadas no mapa', app.includes('drawDeskScreens();'));
 check('mesa vinculada ao agente (deskX/deskY)', app.includes('deskX: home.deskX')
   && app.includes('deskY: home.deskY'));
 check('delegar manda agente pra mesa', app.includes('sendAgentToWork(agent, task);'));
-check('versão de assets atualizada', index.includes('app.js?v=20261215f')
-  && sw.includes('app.js?v=20261215f') && sw.includes('ella-office-shell-v25'));
+check('versão de assets atualizada', index.includes('app.js?v=20261217g')
+  && sw.includes('app.js?v=20261217g') && sw.includes('ella-office-shell-v26'));
 
 if (failed) {
   console.error(`\n${failed} verificação(ões) da telinha falharam.`);

@@ -185,6 +185,17 @@ label { display: block; font-weight: 600; font-size: 13px; margin: 14px 0 6px; }
 .chat-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
 .invite-link { word-break: break-all; background: #f2f5fb; border-radius: 10px; padding: 10px; font-size: 13px; }
 
+.private-banner {
+  position: absolute; left: 50%; top: 14px; transform: translateX(-50%);
+  background: rgba(76,29,149,.94); color: #fff;
+  padding: 8px 16px; border-radius: 999px; font-size: 13px;
+  pointer-events: none; z-index: 10; white-space: nowrap;
+  box-shadow: 0 8px 24px rgba(0,0,0,.35);
+}
+@media (max-width: 700px) {
+  .private-banner { max-width: calc(100% - 24px); white-space: normal; text-align: center; font-size: 12px; }
+}
+
 .prompt {
   position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%);
   background: rgba(11,30,58,.92); color: #fff;

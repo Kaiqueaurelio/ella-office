@@ -7,7 +7,7 @@ import { voiceProfileFor } from './voice-profiles.js?v=20261215e';
 
 const TILE = 32;
 const WORLD_W = 86;
-const WORLD_H = 63;
+const WORLD_H = 78;
 const LS = {
   pos: 'decode-office:pos-v2',
   status: 'decode-office:kaique-status',
@@ -99,10 +99,10 @@ const joystickVec = { x: 0, y: 0 };
 /* ================= Planta do escritório ================= */
 
 const ROOMS = [
-  { id: 'diretoria', name: 'Diretoria', department: 'Diretoria', x: 2, y: 2, w: 14, h: 12, rug: '#b9a7e6', doorSide: 'bottom' },
+  { id: 'diretoria', name: 'Diretoria', department: 'Diretoria', x: 2, y: 2, w: 14, h: 12, rug: '#b9a7e6', doorSide: 'bottom', private: true },
   // Lado a lado com a Diretoria, parede compartilhada e um pouco maior
   // que a sala da Ella (15x12 contra 14x12) — nunca menor.
-  { id: 'big-boss', name: 'Sala do Big Boss', department: null, x: 16, y: 2, w: 15, h: 12, rug: '#8ea6d8', doorSide: 'bottom' },
+  { id: 'big-boss', name: 'Sala do Big Boss', department: null, x: 16, y: 2, w: 15, h: 12, rug: '#8ea6d8', doorSide: 'bottom', private: true },
   { id: 'atendimento', name: 'Atendimento e Vendas', department: 'Atendimento e Vendas', x: 31, y: 2, w: 15, h: 12, rug: '#f2c4ce', doorSide: 'bottom' },
   { id: 'marketing', name: 'Marketing e Conteúdo', department: 'Marketing e Conteúdo', x: 46, y: 2, w: 16, h: 12, rug: '#f6d8a8', doorSide: 'bottom' },
   { id: 'producao', name: 'Produção e Personalizados', department: 'Produção e Personalizados', x: 2, y: 27, w: 20, h: 12, rug: '#b5dfc0', doorSide: 'top' },
@@ -111,10 +111,15 @@ const ROOMS = [
   { id: 'recepcao', name: 'Recepção', department: null, x: 2, y: 41, w: 28, h: 7, rug: '#c9d6ea', doorSide: 'top' },
   { id: 'comum', name: 'Área comum · Copa', department: null, x: 32, y: 41, w: 30, h: 7, rug: '#f2ddba', doorSide: 'top' },
   // Estúdio do Podka Podcast: Ella e Miguel Costa gravam os episódios.
-  { id: 'estudio-podka', name: 'Estúdio Podka', department: null, x: 2, y: 16, w: 29, h: 9, rug: '#3b2a4d', doorSide: 'top' },
+  { id: 'estudio-podka', name: 'Estúdio Podka', department: null, x: 2, y: 16, w: 29, h: 9, rug: '#3b2a4d', doorSide: 'top', private: true },
   { id: 'area-lazer', name: 'Área de Lazer', department: null, x: 33, y: 16, w: 29, h: 9, rug: '#f6c177', doorSide: 'top' },
   { id: 'sala-descanso', name: 'Sala de Descanso', department: null, x: 2, y: 50, w: 28, h: 10, rug: '#a7c4a0', doorSide: 'top' },
-  { id: 'area-verde', name: 'Área Verde', department: null, x: 65, y: 2, w: 19, h: 58, rug: '#4a7c43', doorSide: 'top', outdoor: true },
+  { id: 'area-verde', name: 'Área Verde', department: null, x: 65, y: 2, w: 19, h: 73, rug: '#4a7c43', doorSide: 'top', outdoor: true },
+  // Ala de Reunião separada (experiência estilo Gather, identidade
+  // Decode): mesa central com 32 lugares, área privada — quem está
+  // dentro só ouve/vê quem está dentro. Reunião geral acontece aqui,
+  // não mais apertada na Diretoria (Ella+Miguel ficam na Diretoria).
+  { id: 'ala-reuniao', name: 'Ala de Reunião', department: null, x: 2, y: 62, w: 60, h: 14, rug: '#7c6bb0', doorSide: 'top', private: true },
 ];
 const roomByDept = Object.fromEntries(ROOMS.filter((r) => r.department).map((r) => [r.department, r]));
 
@@ -314,6 +319,20 @@ function buildMap() {
     furniture.push({ type: 'lamp', x: room.x + room.w - 2, y: room.y + room.h - 2, w: 1, h: 1 });
   }
 
+  // Ala de Reunião: mesa central grande (32 lugares), quadro, plantas.
+  const ala = ROOMS.find((r) => r.id === 'ala-reuniao');
+  furniture.push({ type: 'meeting-table', x: ala.x + 14, y: ala.y + 5, w: 32, h: 4, chairs: true });
+  blockRect(ala.x + 14, ala.y + 5, 32, 4);
+  furniture.push({ type: 'board', x: ala.x + 24, y: ala.y + 1, w: 12, h: 1 });
+  furniture.push({ type: 'shelf', x: ala.x + 1, y: ala.y + 1, w: 4, h: 1 });
+  blockRect(ala.x + 1, ala.y + 1, 4, 1);
+  furniture.push({ type: 'sofa', x: ala.x + 2, y: ala.y + 11, w: 8, h: 1 });
+  blockRect(ala.x + 2, ala.y + 11, 8, 1);
+  furniture.push({ type: 'plant', x: ala.x + ala.w - 2, y: ala.y + 1, w: 1, h: 1 });
+  blockRect(ala.x + ala.w - 2, ala.y + 1, 1, 1);
+  furniture.push({ type: 'plant', x: ala.x + ala.w - 2, y: ala.y + ala.h - 2, w: 1, h: 1 });
+  blockRect(ala.x + ala.w - 2, ala.y + ala.h - 2, 1, 1);
+
   // Plantas no corredor.
   for (const px of [33, 58]) {
     furniture.push({ type: 'plant', x: px, y: 15, w: 1, h: 1 });
@@ -381,23 +400,16 @@ function findPath(fromX, fromY, toX, toY) {
   }));
 }
 
-// Lugares ao redor da mesa de reunião (Ella na cabeceira, lado oeste).
+// 32 lugares ao redor da mesa central da Ala de Reunião separada:
+// Ella na cabeceira oeste, 15 de cada lado e 1 na ponta leste.
 function meetingSeats() {
-  const dir = roomByDept.Diretoria;
-  const tx = dir.x + 5;
-  const ty = dir.y + 5;
-  const seats = [{ x: (tx - 1) * TILE + 16, y: (ty + 1) * TILE + 4, head: true }];
-  for (let i = 0; i < 7; i++) seats.push({ x: (tx + i) * TILE + 16, y: (ty - 1) * TILE + 4 });
-  for (let i = 0; i < 7; i++) seats.push({ x: (tx + i) * TILE + 16, y: (ty + 3) * TILE + 4 });
-  // Ponta leste dentro da sala (tx+7); tx+8 é a parede com o Big Boss
-  // e o agente parava do outro lado, fora da reunião.
-  seats.push({ x: (tx + 7) * TILE + 16, y: (ty + 1) * TILE + 4 });
-  for (let i = 0; i < 7; i++) seats.push({ x: (tx + i) * TILE + 16, y: (ty - 2) * TILE + 4 });
-  // ty+4: só até tx+5, porque o sofá da Diretoria ocupa tx+6 em diante.
-  for (let i = 0; i < 6; i++) seats.push({ x: (tx + i) * TILE + 16, y: (ty + 4) * TILE + 4 });
-  // Fileiras extras: convocação geral reúne TODOS os 32 agentes na sala.
-  for (let i = 0; i < 7; i++) seats.push({ x: (tx + i) * TILE + 16, y: (ty - 3) * TILE + 4 });
-  for (let i = 0; i < 7; i++) seats.push({ x: (tx + i) * TILE + 16, y: (ty + 5) * TILE + 4 });
+  const ala = ROOMS.find((r) => r.id === 'ala-reuniao');
+  const tx = ala.x + 14;
+  const ty = ala.y + 5;
+  const seats = [{ x: (tx - 1) * TILE + 16, y: (ty + 1) * TILE + 20, head: true }];
+  for (let i = 0; i < 15; i++) seats.push({ x: (tx + 1 + i * 2) * TILE + 16, y: (ty - 1) * TILE + 4 });
+  for (let i = 0; i < 15; i++) seats.push({ x: (tx + 1 + i * 2) * TILE + 16, y: (ty + 4) * TILE + 4 });
+  seats.push({ x: (tx + 32) * TILE + 16, y: (ty + 1) * TILE + 20 });
   return seats;
 }
 
@@ -1019,6 +1031,33 @@ function roomAtTile(tx, ty) {
   return ROOMS.find((r) => tx > r.x && tx < r.x + r.w - 1 && ty > r.y && ty < r.y + r.h - 1);
 }
 
+// Área privada (estilo Gather): Diretoria, Sala do Big Boss, Estúdio
+// Podka e Ala de Reunião. Dentro de uma, áudio/vídeo/tela só com quem
+// está na MESMA área — parede separa de verdade, não só distância.
+function privateRoomAt(px, py) {
+  const room = roomAtTile(Math.floor(px / TILE), Math.floor(py / TILE));
+  return room && room.private ? room : null;
+}
+function canHearPerson(person) {
+  const mine = privateRoomAt(kaique.x, kaique.y);
+  const theirs = privateRoomAt(person.x, person.y);
+  if (mine || theirs) return Boolean(mine && theirs && mine.id === theirs.id);
+  return true;
+}
+let lastPrivateRoomId = null;
+function updatePrivateBanner() {
+  const banner = $('#private-banner');
+  if (!banner) return;
+  const room = privateRoomAt(kaique.x, kaique.y);
+  const id = room ? room.id : null;
+  if (id === lastPrivateRoomId) return;
+  lastPrivateRoomId = id;
+  banner.hidden = !room;
+  if (room) {
+    banner.innerHTML = `🔒 Área privada · <strong>${esc(room.name)}</strong> — só quem está aqui ouve e vê você`;
+  }
+}
+
 function drawFloor(view) {
   // Grama do lado de fora.
   ctx.fillStyle = '#33502e';
@@ -1189,7 +1228,7 @@ function drawFurnitureItem(f) {
     }
     // Cadeiras ao redor.
     ctx.fillStyle = '#24365c';
-    for (const seat of meetingSeats()) {
+    for (const seat of (f.chairs ? meetingSeats() : [])) {
       ctx.beginPath(); ctx.roundRect(seat.x - 11, seat.y + 2, 22, 12, 4); ctx.fill();
     }
   } else if (f.type === 'shelf') {
@@ -2269,6 +2308,7 @@ function update(dt) {
   }
   state.nearAgent = nearest;
   state.nearMiguel = !nearest && Math.hypot(miguel.x - kaique.x, miguel.y - kaique.y) < 72;
+  updatePrivateBanner();
   $('#prompt').hidden = viewMode === '3d' || (!nearest && !state.nearMiguel) || !$('#panel').hidden;
   if (nearest) {
     $('#prompt').innerHTML = `Pressione <strong>E</strong> ou toque para falar com <strong>${esc(nearest.name.split(' ')[0])}</strong>`;
@@ -6185,7 +6225,7 @@ function livekitShouldSubscribe(participant) {
   const personId = livekitPersonId(participant);
   if (!personId || personId === state.myId) return false;
   const person = state.people.find((p) => p.id === personId);
-  return Boolean(person && personDistance(person) <= VOICE_NEAR);
+  return Boolean(person && canHearPerson(person) && personDistance(person) <= VOICE_NEAR);
 }
 
 function updateLiveKitSubscriptions() {
@@ -6195,8 +6235,9 @@ function updateLiveKitSubscriptions() {
     const personId = livekitPersonId(participant);
     const person = state.people.find((p) => p.id === personId);
     const dist = person ? personDistance(person) : Infinity;
-    const near = personId !== state.myId && dist <= VOICE_NEAR;
-    const far = personId === state.myId || dist > VOICE_FAR;
+    const audible = person ? canHearPerson(person) : false;
+    const near = personId !== state.myId && audible && dist <= VOICE_NEAR;
+    const far = personId === state.myId || !audible || dist > VOICE_FAR;
     for (const publication of participant.trackPublications.values()) {
       if (near && !publication.isSubscribed) publication.setSubscribed(true);
       else if (far && publication.isSubscribed) publication.setSubscribed(false);
@@ -6599,8 +6640,8 @@ function createVoicePeer(id) {
    com mídia — economiza os minutos do plano gratuito. */
 function livekitProximity() {
   const others = state.people.filter((p) => p.id !== state.myId);
-  const near = others.filter((person) => personDistance(person) <= VOICE_NEAR);
-  const withinFar = others.filter((person) => personDistance(person) <= VOICE_FAR);
+  const near = others.filter((person) => canHearPerson(person) && personDistance(person) <= VOICE_NEAR);
+  const withinFar = others.filter((person) => canHearPerson(person) && personDistance(person) <= VOICE_FAR);
   const wanted = near.length > 0
     && (localMediaOn() || near.some((person) => personMediaOn(person)));
   const stillWanted = withinFar.length > 0
@@ -6631,7 +6672,7 @@ async function voiceProximity() {
   for (const person of others) {
     const dist = Math.hypot(person.x - kaique.x, person.y - kaique.y);
     const peer = voice.peers.get(person.id);
-    if (dist <= VOICE_NEAR && !peer) {
+    if (canHearPerson(person) && dist <= VOICE_NEAR && !peer) {
       // Um lado só inicia (o de id menor) para não colidir ofertas.
       if (String(state.myId) < String(person.id)) {
         const created = createVoicePeer(person.id);
@@ -6642,7 +6683,7 @@ async function voiceProximity() {
         } catch { closeVoicePeer(person.id, created); }
       }
     } else if (peer) {
-      if (dist > VOICE_FAR) {
+      if (!canHearPerson(person) || dist > VOICE_FAR) {
         voiceSignal(person.id, 'bye', null).catch(() => {});
         closeVoicePeer(person.id, peer);
       } else if (peer.audioEl) {

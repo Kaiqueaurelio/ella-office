@@ -8,14 +8,18 @@ const app = readFileSync(path.join(root, 'js/app.js'), 'utf8');
 let failed = 0;
 const check = (name, ok) => { console.log(`${ok ? 'ok  ' : 'ERRO'} ${name}`); if (!ok) failed += 1; };
 
-// Geometria dos assentos replicada de meetingSeats(): Diretoria 14x12 em (2,2), mesa em (7,7).
-const TILE = 32, tx = 7, ty = 7;
-const seats = [{ x: (tx - 1) * TILE + 16, y: (ty + 1) * TILE + 4 }];
-for (const dy of [-1, 3, -2, -3, 5]) for (let i = 0; i < 7; i++) seats.push({ x: (tx + i) * TILE + 16, y: (ty + dy) * TILE + 4 });
-for (let i = 0; i < 6; i++) seats.push({ x: (tx + i) * TILE + 16, y: (ty + 4) * TILE + 4 });
-seats.push({ x: (tx + 7) * TILE + 16, y: (ty + 1) * TILE + 4 });
-check(`assentos para todos (${seats.length} >= 32)`, seats.length >= 32);
-check('assentos dentro da Diretoria', seats.every((s) => s.x > 2 * TILE && s.x < 16 * TILE && s.y > 2 * TILE && s.y < 14 * TILE));
+// Geometria replicada de meetingSeats(): Ala de Reunião 60x14 em (2,62), mesa em (16,67).
+const TILE = 32, tx = 16, ty = 67;
+const seats = [{ x: (tx - 1) * TILE + 16, y: (ty + 1) * TILE + 20 }];
+for (let i = 0; i < 15; i++) seats.push({ x: (tx + 1 + i * 2) * TILE + 16, y: (ty - 1) * TILE + 4 });
+for (let i = 0; i < 15; i++) seats.push({ x: (tx + 1 + i * 2) * TILE + 16, y: (ty + 4) * TILE + 4 });
+seats.push({ x: (tx + 32) * TILE + 16, y: (ty + 1) * TILE + 20 });
+check(`32 lugares exatos na Ala de Reunião (${seats.length})`, seats.length === 32);
+check('assentos dentro da Ala de Reunião', seats.every((s) => s.x > 2 * TILE && s.x < 62 * TILE && s.y > 62 * TILE && s.y < 76 * TILE));
+check('ala separada e privada no mapa', app.includes("id: 'ala-reuniao'") && app.includes("name: 'Ala de Reunião'"));
+check('áreas privadas isolam áudio/vídeo', app.includes('function canHearPerson(person)')
+  && app.includes('canHearPerson(person) && personDistance(person) <= VOICE_NEAR'));
+check('aviso de área privada ao entrar', app.includes('updatePrivateBanner()') && app.includes('Área privada'));
 check('assentos sem sobreposição', new Set(seats.map((s) => `${s.x},${s.y}`)).size === seats.length);
 check('convocação geral de todos os agentes', app.includes('function allAgentIds()')
   && app.includes('meeting.participants = allAgentIds();'));
