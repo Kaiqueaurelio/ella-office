@@ -57,6 +57,8 @@ const state = {
   followId: null,
   tileworkUrl: null,
   screenAgentId: null,
+  cameraFocusAgentId: null,
+  speakingAgentId: null,
   tv: { on: false, source: '', url: '', title: '' },
 };
 
@@ -201,7 +203,7 @@ function buildMap() {
   blockRect(dir.x + 2, dir.y + 2, 2, 1);
   furniture.push({ type: 'shelf', x: dir.x + 1, y: dir.y + 9, w: 3, h: 1 });
   blockRect(dir.x + 1, dir.y + 9, 3, 1);
-  furniture.push({ type: 'board', x: dir.x + 1, y: dir.y + 1, w: 4, h: 1 });
+  furniture.push({ type: 'board', x: dir.x + 4, y: dir.y + 1, w: 2, h: 1 }); // fora da frente da porta
   furniture.push({ type: 'plant', x: dir.x + dir.w - 2, y: dir.y + dir.h - 2, w: 1, h: 1 });
   blockRect(dir.x + dir.w - 2, dir.y + dir.h - 2, 1, 1);
   furniture.push({ type: 'armchair', x: dir.x + 3, y: dir.y + 7, w: 2, h: 1 });
@@ -213,7 +215,7 @@ function buildMap() {
   blockRect(mig.x + 2, mig.y + 2, 2, 1);
   furniture.push({ type: 'shelf', x: mig.x + 1, y: mig.y + 9, w: 3, h: 1 });
   blockRect(mig.x + 1, mig.y + 9, 3, 1);
-  furniture.push({ type: 'art', x: mig.x + 1, y: mig.y + 1, w: 4, h: 1 });
+  furniture.push({ type: 'art', x: mig.x + 4, y: mig.y + 1, w: 2, h: 1 }); // fora da frente da porta
   furniture.push({ type: 'armchair', x: mig.x + 3, y: mig.y + 7, w: 2, h: 1 });
   blockRect(mig.x + 3, mig.y + 7, 2, 1);
   furniture.push({ type: 'plant', x: mig.x + mig.w - 2, y: mig.y + mig.h - 2, w: 1, h: 1 });
@@ -243,7 +245,7 @@ function buildMap() {
 
   // Recepção: balcão e sofá. Área comum: mesa da copa, sofá, geladeira.
   const rec = ROOMS.find((r) => r.id === 'recepcao');
-  furniture.push({ type: 'decode-sign', x: rec.x + 10, y: rec.y, w: 8, h: 2 });
+  furniture.push({ type: 'decode-sign', x: rec.x + 3, y: rec.y, w: 8, h: 2 }); // fora da frente da porta
   furniture.push({ type: 'counter', x: rec.x + 11, y: rec.y + 2, w: 6, h: 1 });
   blockRect(rec.x + 11, rec.y + 2, 6, 1);
   furniture.push({ type: 'sofa', x: rec.x + 2, y: rec.y + 4, w: 5, h: 1 });
@@ -264,9 +266,9 @@ function buildMap() {
   // Estúdio Podka: mesa de podcast com dois microfones e fones,
   // painéis acústicos, placa PODKA e letreiro NO AR.
   const studio = ROOMS.find((r) => r.id === 'estudio-podka');
-  furniture.push({ type: 'acoustic', x: studio.x + 2, y: studio.y + 1, w: 8, h: 1 });
+  furniture.push({ type: 'acoustic', x: studio.x + 2, y: studio.y + 1, w: 6, h: 1 });
   furniture.push({ type: 'acoustic', x: studio.x + 12, y: studio.y + 1, w: 6, h: 1 });
-  furniture.push({ type: 'podka-sign', x: studio.x + 7, y: studio.y + 1, w: 6, h: 2 });
+  furniture.push({ type: 'podka-sign', x: studio.x + 12, y: studio.y + 1, w: 6, h: 2 }); // fora da frente da porta
   furniture.push({ type: 'noar-sign', x: studio.x + 8, y: studio.y + 3, w: 5, h: 1 });
   furniture.push({ type: 'podcast-table', x: studio.x + 5, y: studio.y + 4, w: 10, h: 2 });
   blockRect(studio.x + 5, studio.y + 4, 10, 2);
@@ -288,7 +290,7 @@ function buildMap() {
 
   // Área de Lazer: sofás, TV, videogame, mesa de jogos e café.
   const lazer = ROOMS.find((r) => r.id === 'area-lazer');
-  furniture.push({ type: 'tv', x: lazer.x + 7, y: lazer.y + 1, w: 7, h: 1 });
+  furniture.push({ type: 'tv', x: lazer.x + 2, y: lazer.y + 1, w: 7, h: 1 }); // fora da frente da porta
   furniture.push({ type: 'sofa', x: lazer.x + 6, y: lazer.y + 5, w: 9, h: 1 });
   blockRect(lazer.x + 6, lazer.y + 5, 9, 1);
   furniture.push({ type: 'game-table', x: lazer.x + 3, y: lazer.y + 4, w: 5, h: 2 });
@@ -350,7 +352,7 @@ function buildMap() {
   // Ambientação: quadros e luminárias nas salas de departamento.
   for (const room of ROOMS) {
     if (!room.department || room.id === 'diretoria') continue;
-    furniture.push({ type: 'art', x: room.x + 4, y: room.y + 1, w: 4, h: 1 });
+    furniture.push({ type: 'art', x: room.x + 2, y: room.y + room.h - 2, w: 4, h: 1 }); // parede sul, fora da porta
     furniture.push({ type: 'lamp', x: room.x + room.w - 2, y: room.y + room.h - 2, w: 1, h: 1 });
   }
 
@@ -359,7 +361,7 @@ function buildMap() {
   const ala = ROOMS.find((r) => r.id === 'ala-reuniao');
   furniture.push({ type: 'meeting-table', x: ala.x + 2, y: ala.y + 3, w: 16, h: 3, chairs: true });
   blockRect(ala.x + 2, ala.y + 3, 16, 3);
-  furniture.push({ type: 'board', x: ala.x + 6, y: ala.y + 1, w: 8, h: 1 });
+  furniture.push({ type: 'board', x: ala.x + 13, y: ala.y + 1, w: 6, h: 1 }); // longe da porta (tiles 31-32)
   furniture.push({ type: 'plant', x: ala.x + ala.w - 2, y: ala.y + ala.h - 2, w: 1, h: 1 });
   blockRect(ala.x + ala.w - 2, ala.y + ala.h - 2, 1, 1);
   const livre = ROOMS.find((r) => r.id === 'espaco-livre');
@@ -374,6 +376,27 @@ function buildMap() {
   for (const px of [33, 58]) {
     furniture.push({ type: 'plant', x: px, y: 15, w: 1, h: 1 });
     blockRect(px, 15, 1, 1);
+  }
+
+  // Física de verdade (reclamação do Kaique 17/12): TODO móvel/objeto
+  // do mapa bloqueia — parede, mesa, cadeira, quadro branco, TV,
+  // planta, luminária, placa de parede. Só tapete/piso e vão de porta
+  // (editor) são atravessáveis. Ninguém passa por cima de objeto.
+  for (const f of furniture) {
+    if (f.type === 'rug' || f.type === 'door') continue;
+    blockRect(f.x, f.y, f.w, f.h);
+  }
+  // Porta é passagem: nenhum objeto pode fechar o vão nem o tile de
+  // dentro/fora da porta (quadro branco na frente da porta, nunca mais).
+  for (const room of ROOMS) {
+    if (room.outdoor) continue;
+    for (const d of doorTiles(room)) {
+      blocked[d.y][d.x] = false;
+      const insideY = room.doorSide === 'bottom' ? d.y - 1 : d.y + 1;
+      const outsideY = room.doorSide === 'bottom' ? d.y + 1 : d.y - 1;
+      if (insideY >= 0 && insideY < WORLD_H) blocked[insideY][d.x] = false;
+      if (outsideY >= 0 && outsideY < WORLD_H) blocked[outsideY][d.x] = false;
+    }
   }
 }
 buildMap();
@@ -396,9 +419,9 @@ const FURNITURE_CATALOG = {
   desk: { label: 'Mesa de trabalho', icon: '💻', w: 2, h: 1, solid: true },
   shelf: { label: 'Estante', icon: '📚', w: 3, h: 1, solid: true },
   plant: { label: 'Planta', icon: '🪴', w: 1, h: 1, solid: true },
-  tv: { label: 'TV (parede)', icon: '📺', w: 4, h: 1, solid: false, wall: true },
-  art: { label: 'Quadro (parede)', icon: '🖼️', w: 3, h: 1, solid: false, wall: true },
-  lamp: { label: 'Luminária', icon: '💡', w: 1, h: 1, solid: false },
+  tv: { label: 'TV (parede)', icon: '📺', w: 4, h: 1, solid: true, wall: true },
+  art: { label: 'Quadro (parede)', icon: '🖼️', w: 3, h: 1, solid: true, wall: true },
+  lamp: { label: 'Luminária', icon: '💡', w: 1, h: 1, solid: true },
   wall: { label: 'Parede/divisória', icon: '🧱', w: 3, h: 1, solid: true },
   rug: { label: 'Piso/tapete', icon: '🟪', w: 3, h: 3, solid: false },
   door: { label: 'Porta (passagem)', icon: '🚪', w: 1, h: 1, solid: false },
@@ -455,6 +478,23 @@ async function duplicateSelectedFurniture() {
   toast('Sem espaço livre ao lado para duplicar.', 'warn');
 }
 
+function doorClearanceTiles() {
+  const tiles = [];
+  for (const room of ROOMS) {
+    if (room.outdoor) continue;
+    for (const d of doorTiles(room)) {
+      tiles.push(d);
+      tiles.push({ x: d.x, y: room.doorSide === 'bottom' ? d.y - 1 : d.y + 1 });
+      tiles.push({ x: d.x, y: room.doorSide === 'bottom' ? d.y + 1 : d.y - 1 });
+    }
+  }
+  return tiles;
+}
+function blocksDoorway(item) {
+  if (item.type === 'rug' || item.type === 'door') return false;
+  return doorClearanceTiles().some((t) => t.x >= item.x && t.x < item.x + item.w
+    && t.y >= item.y && t.y < item.y + item.h);
+}
 function rebuildCollision() {
   for (let y = 0; y < WORLD_H; y++) for (let x = 0; x < WORLD_W; x++) blocked[y][x] = baseBlocked[y][x];
   for (const f of customFurniture) {
@@ -463,7 +503,7 @@ function rebuildCollision() {
 }
 function syncCustomFurniture(list) {
   customFurniture = (Array.isArray(list) ? list : [])
-    .filter((f) => f && FURNITURE_CATALOG[f.type])
+    .filter((f) => f && FURNITURE_CATALOG[f.type] && !blocksDoorway(f))
     .map((f) => ({ ...f, custom: true }));
   furniture.length = baseFurnitureCount;
   furniture.push(...customFurniture);
@@ -495,6 +535,7 @@ function rectsOverlap(a, b) {
 }
 function furniturePlacementValid(item, ignoreId = null) {
   if (item.x < 1 || item.y < 1 || item.x + item.w > WORLD_W - 1 || item.y + item.h > WORLD_H - 1) return false;
+  if (blocksDoorway(item)) return false; // nunca fechar porta/passagem
   const spec = FURNITURE_CATALOG[item.type];
   for (const f of furniture) {
     if (ignoreId && f.id === ignoreId) continue;
@@ -510,67 +551,104 @@ function furniturePlacementValid(item, ignoreId = null) {
   return true;
 }
 
-/* Lugares de sentar/deitar derivados dos móveis reais do mapa. */
+/* Lugares de sentar/deitar derivados dos móveis reais do mapa.
+   Mecânica estilo Gather: chegar perto mostra o prompt (X/toque),
+   senta na cadeira certa virado pra mesa, levanta com X/toque ou
+   andando, cadeira ocupada não aceita outro, sem atravessar mesa. */
+function seatOccupied(seat) {
+  const taken = (e) => e && Math.hypot(e.x - seat.x, e.y - seat.y) < 27;
+  if (kaique.pose && Math.hypot(kaique.pose.x - seat.x, kaique.pose.y - seat.y) < 27) return true;
+  if (taken(miguel)) return true;
+  if (state.agents.some(taken)) return true;
+  if (state.people.some((person) => person.id !== state.myId && taken(person))) return true;
+  return false;
+}
 function seatSpots() {
   const spots = [];
+  const add = (spot) => { spot.occupied = seatOccupied(spot); spots.push(spot); };
   for (const f of furniture) {
+    if (f.type === 'desk' || f.type === 'boss-desk') {
+      // Cadeira da mesa de trabalho: senta em frente, virado pra mesa.
+      add({
+        x: (f.x + f.w / 2) * TILE, y: (f.y + f.h) * TILE + 18,
+        kind: 'sit', verb: 'sentar na cadeira da mesa', furniture: f, dir: 'up',
+        approach: { x: (f.x + f.w / 2) * TILE, y: (f.y + f.h + 1) * TILE + 4 },
+      });
+      continue;
+    }
     const verb = SEAT_VERB[f.type];
     if (!verb) continue;
     if (f.type === 'hammock') {
-      spots.push({
+      add({
         x: (f.x + f.w / 2) * TILE, y: (f.y + f.h / 2) * TILE + 6,
-        kind: 'lie', verb, furniture: f,
+        kind: 'lie', verb, furniture: f, dir: 'right',
+        approach: { x: (f.x + f.w / 2) * TILE, y: (f.y + f.h) * TILE + 14 },
+      });
+    } else if (f.type === 'meeting-table' && f.chairs) {
+      const ala = ROOMS.find((r) => r.id === 'ala-reuniao');
+      meetingSeats().forEach((seat, i) => {
+        // Virado pra mesa: lado norte olha pra baixo, sul pra cima,
+        // cabeceira oeste pra direita, ponta leste pra esquerda.
+        const dir = i === 0 ? 'right' : i === 31 ? 'left' : i <= 15 ? 'down' : 'up';
+        const back = { down: [0, -1], up: [0, 1], right: [-1, 0], left: [1, 0] }[dir];
+        add({
+          x: seat.x, y: seat.y, kind: 'sit', verb, furniture: f, dir,
+          approach: { x: seat.x + back[0] * TILE, y: seat.y + back[1] * TILE },
+        });
+        void ala;
       });
     } else if (f.type === 'meeting-table') {
-      if (f.chairs) {
-        for (const s of meetingSeats()) spots.push({ x: s.x, y: s.y, kind: 'sit', verb, furniture: f });
-      } else {
-        for (let i = 0; i < f.w; i += 2) {
-          spots.push({ x: (f.x + i) * TILE + 16, y: (f.y - 1) * TILE + 20, kind: 'sit', verb, furniture: f });
-          spots.push({ x: (f.x + i) * TILE + 16, y: (f.y + f.h) * TILE + 4, kind: 'sit', verb, furniture: f });
-        }
+      for (let i = 0; i < f.w; i += 2) {
+        add({ x: (f.x + i) * TILE + 16, y: (f.y - 1) * TILE + 20, kind: 'sit', verb, furniture: f, dir: 'down', approach: { x: (f.x + i) * TILE + 16, y: (f.y - 2) * TILE + 4 } });
+        add({ x: (f.x + i) * TILE + 16, y: (f.y + f.h) * TILE + 4, kind: 'sit', verb, furniture: f, dir: 'up', approach: { x: (f.x + i) * TILE + 16, y: (f.y + f.h + 1) * TILE + 4 } });
       }
     } else {
       const alongX = f.w >= f.h;
       const count = alongX ? f.w : f.h;
       for (let i = 0; i < count; i++) {
-        spots.push({
-          x: (f.x + (alongX ? i : 0)) * TILE + TILE / 2,
-          y: (f.y + (alongX ? 0 : i)) * TILE + TILE / 2 + 4,
-          kind: 'sit', verb, furniture: f,
+        const sx = (f.x + (alongX ? i : 0)) * TILE + TILE / 2;
+        const sy = (f.y + (alongX ? 0 : i)) * TILE + TILE / 2 + 4;
+        add({
+          x: sx, y: sy, kind: 'sit', verb, furniture: f, dir: 'down',
+          approach: { x: sx, y: (f.y + f.h) * TILE + 14 },
         });
       }
     }
   }
   return spots;
 }
-function nearestSeat(maxDist = 78) {
+function nearestSeat(maxDist = 58) {
   let best = null; let bestDist = maxDist;
   for (const seat of seatSpots()) {
-    const d = Math.hypot(seat.x - kaique.x, seat.y - kaique.y);
+    if (seat.occupied) continue; // cadeira ocupada não aceita outro
+    const d = Math.min(
+      Math.hypot(seat.x - kaique.x, seat.y - kaique.y),
+      Math.hypot(seat.approach.x - kaique.x, seat.approach.y - kaique.y));
     if (d < bestDist) { bestDist = d; best = seat; }
   }
   return best;
 }
 function takeSeat(seat) {
-  if (!seat) return;
-  kaique.pose = { kind: seat.kind, x: seat.x, y: seat.y, verb: seat.verb };
-  kaique.poseReturn = { x: kaique.x, y: kaique.y };
-  kaique.x = seat.x; kaique.y = seat.y;
+  if (!seat) return false;
+  if (seatOccupied(seat)) { toast('🪑 Essa cadeira já está ocupada. Escolhe outra livre.', 'warn'); return false; }
+  kaique.pose = { kind: seat.kind, x: seat.x, y: seat.y, verb: seat.verb, dir: seat.dir || 'down' };
+  kaique.poseReturn = { ...seat.approach };
+  kaique.x = seat.x; kaique.y = seat.y; kaique.dir = seat.dir || 'down';
   kaique.path = []; kaique.moving = false; pendingSeat = null;
   introFrame = false; cameraManual = false;
   toast(seat.kind === 'lie'
-    ? '🏖️ Deitado na rede. E, setas ou clique para levantar.'
-    : '🪑 Sentado. E, setas ou clique para levantar.');
+    ? '🏖️ Deitado na rede. X, setas ou toque para levantar.'
+    : '🪑 Sentado. X, setas ou toque para levantar.');
   heartbeat();
+  return true;
 }
 function standUp() {
   if (!kaique.pose) return;
   const back = kaique.poseReturn;
   kaique.pose = null; kaique.poseReturn = null; pendingSeat = null;
+  // Levanta atrás da cadeira (lado de onde sentou), sem atravessar mesa.
   if (back && canStandAt(back.x, back.y)) { kaique.x = back.x; kaique.y = back.y; }
   else {
-    // Acha um tile livre ao redor para levantar sem ficar preso no móvel.
     outer: for (let r = 1; r <= 3; r++) {
       for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
         const px = kaique.x + dx * TILE; const py = kaique.y + dy * TILE;
@@ -582,27 +660,18 @@ function standUp() {
 }
 function goToSeat(seat) {
   if (!seat) return;
-  if (Math.hypot(seat.x - kaique.x, seat.y - kaique.y) < 96) { takeSeat(seat); return; }
-  // Anda até um tile livre encostado no móvel e senta ao chegar.
-  const f = seat.furniture;
-  const candidates = [];
-  for (let ty = f.y - 1; ty <= f.y + f.h; ty++) {
-    for (let tx = f.x - 1; tx <= f.x + f.w; tx++) {
-      if (tx >= f.x && tx < f.x + f.w && ty >= f.y && ty < f.y + f.h) continue;
-      candidates.push({ x: tx * TILE + 16, y: ty * TILE + 4 });
-    }
+  if (seatOccupied(seat)) { toast('🪑 Essa cadeira já está ocupada. Escolhe outra livre.', 'warn'); return; }
+  const nearApproach = Math.hypot(seat.approach.x - kaique.x, seat.approach.y - kaique.y) < 70;
+  if (nearApproach) { takeSeat(seat); return; }
+  // Anda até atrás da cadeira contornando móveis e senta ao chegar.
+  const path = findPath(kaique.x, kaique.y, seat.approach.x, seat.approach.y);
+  if (path.length) {
+    introFrame = false; cameraManual = false;
+    kaique.path = path; pendingSeat = seat;
+    state.pendingOpenAgentId = null;
+    return;
   }
-  candidates.sort((a, b) => Math.hypot(a.x - seat.x, a.y - seat.y) - Math.hypot(b.x - seat.x, b.y - seat.y));
-  for (const c of candidates.slice(0, 8)) {
-    const path = findPath(kaique.x, kaique.y, c.x, c.y);
-    if (path.length) {
-      introFrame = false; cameraManual = false;
-      kaique.path = path; pendingSeat = seat;
-      state.pendingOpenAgentId = null;
-      return;
-    }
-  }
-  takeSeat(seat);
+  toast('Não consegui chegar nessa cadeira sem atravessar móvel. Chega mais perto e aperta X.', 'warn');
 }
 
 /* Editor: paleta + colocar/arrastar/girar/remover. */
@@ -800,7 +869,7 @@ function isBlockedTile(tx, ty) {
 }
 
 function canStandAt(px, py) {
-  const r = 9;
+  const r = 11;
   const feetY = py + 12;
   return !isBlockedTile(Math.floor((px - r) / TILE), Math.floor(feetY / TILE))
     && !isBlockedTile(Math.floor((px + r) / TILE), Math.floor(feetY / TILE))
@@ -873,7 +942,7 @@ function homePosition(agent, indexInDept) {
     const desk = furniture.find((f) => f.type === 'desk'
       && f.x > room.x && f.x < room.x + room.w && f.y > room.y && f.y < room.y + room.h);
     return {
-      x: (room.x + 5) * TILE + 24, y: (room.y + 3) * TILE + 26,
+      x: (room.x + 4) * TILE + 16, y: (room.y + 3) * TILE + 26, // centro do tile, longe da parede
       deskX: desk ? (desk.x + desk.w / 2) * TILE : (room.x + 5) * TILE,
       deskY: desk ? desk.y * TILE : (room.y + 2) * TILE,
     };
@@ -1297,9 +1366,131 @@ function syncRestVisuals(dt) {
   }
 }
 
+/* ===== Ella sempre achável (bug 17/12: presa na Sala de Reunião) =====
+   Onde ela está e o que faz vai pro HUD/balão; posição inválida volta
+   pra sala dela; sem reunião ativa ninguém fica preso na Ala; reunião
+   ativa = Ella na cabeceira presidindo; encerrou = volta andando. */
+let ellaReturningHome = false;
+let positionWatchTimer = 0;
+function roomNameAt(px, py) {
+  const room = roomAtTile(Math.floor(px / TILE), Math.floor(py / TILE));
+  return room ? room.name : 'corredor';
+}
+function ellaWhereabouts() {
+  const ella = state.agents.find((a) => a.id === 'ella');
+  if (!ella) return 'carregando…';
+  const room = roomNameAt(ella.x, ella.y);
+  if (state.activeMeetingId) return ella.moving ? `${room} · indo presidir a reunião 🚶` : `${room} · presidindo a reunião 🔴`;
+  if (recordingTask()) return `${room} · gravando o Podka 🎙️`;
+  if (ellaRound.current) return `${room} · delegando pra ${ellaRound.current.agentName}`;
+  if ((summonedUntil.get('ella') || 0) > Date.now()) {
+    return ella.moving ? `${room} · vindo até você 🚶` : `${room} · com você 👋`;
+  }
+  if (ellaReturningHome && ella.moving) return `${room} · voltando pra sala dela 🚶`;
+  const task = currentTask('ella');
+  if (task) return `${room} · ${STATUS_INFO[agentStatus('ella')].label.toLowerCase()}: ${task.title}`;
+  return `${room} · livre`;
+}
+function agentHomeSpot(agent) {
+  return agent.id === 'miguel' ? miguelHome() : { x: agent.homeX, y: agent.homeY };
+}
+function sendAgentHome(agent, { balloon = false } = {}) {
+  const home = agentHomeSpot(agent);
+  resting.delete(agent.id);
+  agent.restPose = null;
+  if (Math.hypot(agent.x - home.x, agent.y - home.y) < 26) {
+    agent.path = []; agent.moving = false;
+    if (agent.id === 'ella') ellaReturningHome = false;
+    return;
+  }
+  const path = findPath(agent.x, agent.y, home.x, home.y);
+  if (path.length) {
+    agent.path = path;
+    agent.seatDir = 'down';
+    if (agent.id === 'ella') {
+      ellaReturningHome = true;
+      if (balloon) setLiveBalloon('ella', 'Voltando pra minha sala, Kaique 🚶', 9000);
+    }
+  } else {
+    // Sem rota (posição inválida/presa): recoloca na sala dela pra
+    // nunca sumir de novo. Último recurso, só quando andar é impossível.
+    agent.x = home.x; agent.y = home.y; agent.path = []; agent.moving = false;
+    agent.dir = 'down';
+    if (agent.id === 'ella') ellaReturningHome = false;
+  }
+}
+function returnEveryoneHome() {
+  for (const agent of state.agents) {
+    if (!currentTask(agent.id)) sendAgentHome(agent, { balloon: agent.id === 'ella' });
+  }
+  sendAgentHome(miguel);
+}
+function syncAgentPositions(dt) {
+  positionWatchTimer -= dt;
+  if (positionWatchTimer > 0) return;
+  positionWatchTimer = 1.6;
+  const ella = state.agents.find((a) => a.id === 'ella');
+  // 1) Posição inválida (fora do mapa, dentro de parede/móvel, NaN)
+  //    volta pra sala — ninguém some dentro da parede.
+  for (const agent of [...state.agents, miguel]) {
+    if (resting.has(agent.id)) continue;
+    const invalid = !Number.isFinite(agent.x) || !Number.isFinite(agent.y)
+      || agent.x < TILE || agent.y < TILE
+      || agent.x > (WORLD_W - 1) * TILE || agent.y > (WORLD_H - 1) * TILE
+      || !canStandAt(agent.x, agent.y);
+    if (invalid && !(agent.path && agent.path.length)) sendAgentHome(agent);
+    else if (invalid && agent.id === 'ella') sendAgentHome(agent);
+  }
+  if (!ella) return;
+  if (ellaReturningHome && !ella.moving && !(ella.path && ella.path.length)) {
+    ellaReturningHome = false;
+  }
+  const summoned = (summonedUntil.get('ella') || 0) > Date.now();
+  if (state.activeMeetingId) {
+    // Reunião ativa: Ella preside na cabeceira da Sala de Reunião.
+    const head = meetingSeats()[0];
+    if (!ella.moving && !(ella.path && ella.path.length)
+      && Math.hypot(ella.x - head.x, ella.y - head.y) > 30 && !summoned) {
+      ella.path = findPath(ella.x, ella.y, head.x, head.y);
+      ella.seatDir = 'right';
+    }
+  } else {
+    // Sem reunião: ninguém fica preso na Ala de Reunião.
+    const ala = ROOMS.find((r) => r.id === 'ala-reuniao');
+    for (const agent of [...state.agents, miguel]) {
+      const inAla = roomAtTile(Math.floor(agent.x / TILE), Math.floor(agent.y / TILE))?.id === ala.id;
+      const task = agent.id === 'miguel' ? null : currentTask(agent.id);
+      const meetingTask = task && /reuni[aã]o|meeting/i.test(`${task.title} ${task.description || ''}`);
+      if (inAla && !agent.moving && !(agent.path && agent.path.length)
+        && (summonedUntil.get(agent.id) || 0) < Date.now() && !meetingTask) {
+        sendAgentHome(agent, { balloon: agent.id === 'ella' });
+      }
+    }
+    // Ella livre, sem ronda/gravação/chamado/tarefa: fica na sala dela.
+    const ellaBusy = recordingTask() || ellaRound.current || currentTask('ella') || summoned
+      || ella.moving || (ella.path && ella.path.length)
+      || (currentPanel && currentPanel.kind === 'direct-chat' && currentPanel.agentId === 'ella');
+    if (!ellaBusy && roomNameAt(ella.x, ella.y) !== 'Sala da Ella') {
+      sendAgentHome(ella, { balloon: true });
+    }
+  }
+  updateEllaHud();
+  updateSoundBar();
+}
+
 function agentBalloonText(agent) {
+  const inAla = roomAtTile(Math.floor(agent.x / TILE), Math.floor(agent.y / TILE))?.id === 'ala-reuniao';
+  if (inAla && state.speakingAgentId !== agent.id && agent.id !== 'ella') return null;
+  // Um balão por vez: quem fala aparece, os outros não empilham texto.
+  if (state.speakingAgentId && state.speakingAgentId !== agent.id) return null;
   const live = liveBalloons.get(agent.id);
   if (live && live.until > Date.now()) return live.text;
+  if (agent.id === 'ella' && state.activeMeetingId && !agent.moving) {
+    return 'Presidindo a reunião aqui, Kaique 📋';
+  }
+  if (agent.id === 'ella' && ellaReturningHome && agent.moving) {
+    return 'Voltando pra minha sala 🚶';
+  }
   if (agent.id === 'ella' && recordingTask()) {
     const step = taskCurrentStep(recordingTask());
     return step ? `🎙️ ${step}` : '🎙️ Gravando o Podka com o Miguel';
@@ -2151,7 +2342,7 @@ function drawCharacter(c, x, y, id, options = {}) {
 function drawNamePlate(x, y, name, status, highlight) {
   // Nome legível em qualquer zoom: no enquadramento inicial afastado a
   // plaquinha cresce em unidades do mundo para manter ~11px na tela.
-  const s = Math.min(1.8, Math.max(1, 0.92 / camera.zoom));
+  const s = Math.min(1.25, Math.max(1, 0.92 / camera.zoom));
   ctx.font = `700 ${11 * s}px "Segoe UI", Arial, sans-serif`;
   const w = ctx.measureText(name).width + 26 * s;
   ctx.fillStyle = highlight ? 'rgba(11,30,58,.96)' : 'rgba(11,30,58,.82)';
@@ -2556,7 +2747,9 @@ function render() {
           if (restBalloon) drawBalloon(agent.x, agent.y - 58, restBalloon);
           return;
         }
-        const seatedWorking = !agent.moving && (deskScreenRect(agent) || restPose === 'sit');
+        const inMeetingSeat = !agent.moving && state.activeMeetingId
+          && roomAtTile(Math.floor(agent.x / TILE), Math.floor(agent.y / TILE))?.id === 'ala-reuniao';
+        const seatedWorking = !agent.moving && (deskScreenRect(agent) || restPose === 'sit' || inMeetingSeat);
         const drew = drawCharacter(ctx, agent.x, seatedWorking ? agent.y + 14 : agent.y, agent.id, {
           dir: agent.dir, walkPhase: agent.walkPhase, moving: agent.moving,
           height: (isElla ? ELLA_HEIGHT : CHAR_HEIGHT) * (seatedWorking ? 0.78 : 1),
@@ -2566,6 +2759,16 @@ function render() {
             dir: agent.dir, walkPhase: agent.walkPhase, moving: agent.moving,
             isElla,
           });
+        }
+        if (state.speakingAgentId === agent.id) {
+          ctx.save();
+          ctx.strokeStyle = '#22c55e'; ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.ellipse(agent.x, agent.y + 21, 27, 9, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.font = '800 13px Arial, sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('🔊', agent.x + 30, agent.y - (isElla ? ELLA_HEIGHT : CHAR_HEIGHT) + 6);
+          ctx.restore();
         }
         const near = state.nearAgent && state.nearAgent.id === agent.id;
         const workBalloon = deskScreenRect(agent) ? null : agentBalloonText(agent);
@@ -2673,9 +2876,9 @@ function render() {
       if (kaique.pose && kaique.pose.kind === 'sit') {
         // Sentado: corpo mais baixo sobre o assento, pernas pra frente.
         const drewSit = !isGuest() && drawCharacter(ctx, kaique.x, kaique.y + 16, 'kaique', {
-          dir: 'down', walkPhase: 0, moving: false, height: KAIQUE_HEIGHT * 0.74,
+          dir: kaique.pose.dir || 'down', walkPhase: 0, moving: false, height: KAIQUE_HEIGHT * 0.68,
         });
-        if (!drewSit) drawPerson(ctx, kaique.x, kaique.y + 16, kaique.appearance, { dir: 'down' });
+        if (!drewSit) drawPerson(ctx, kaique.x, kaique.y + 16, kaique.appearance, { dir: kaique.pose.dir || 'down' });
         ctx.save();
         ctx.strokeStyle = '#24365c'; ctx.lineWidth = 7; ctx.lineCap = 'round';
         ctx.beginPath();
@@ -2697,6 +2900,18 @@ function render() {
     },
   });
   drawWalls(view);
+  if (state.nearSeat && !kaique.pose && !editor.on) {
+    // Destaque da cadeira livre perto (estilo Gather): anel pulsante.
+    const pulse = 1 + Math.sin(performance.now() / 220) * 0.12;
+    ctx.save();
+    ctx.strokeStyle = '#22c55e'; ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(state.nearSeat.x, state.nearSeat.y + 16, 24 * pulse, 10 * pulse, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(34,197,94,.18)';
+    ctx.fill();
+    ctx.restore();
+  }
   drawables.sort((a, b) => a.y - b.y);
   for (const d of drawables) d.draw();
   drawWalls(view, true);
@@ -2704,7 +2919,7 @@ function render() {
   drawDeskScreens();
   // Nomes por último, alinhados acima da cabeça de cada personagem.
   for (const agent of state.agents) {
-    if (deskScreenRect(agent)) continue; // nome já está na telinha acesa
+    if (deskScreenRect(agent) && agent.id !== 'ella') continue; // nome da Ella sempre visível
     const h = agent.id === 'ella' ? ELLA_HEIGHT : CHAR_HEIGHT;
     const near = state.nearAgent && state.nearAgent.id === agent.id;
     drawNamePlate(agent.x, agent.y + 20 - charBob(agent, agent.x) - h - 24, agent.name.split(' ')[0], agentStatus(agent.id), near);
@@ -2743,10 +2958,22 @@ function drawMinimap(view) {
     mmCtx.fillText('🎙 PODKA', (podkaRoom.x + podkaRoom.w / 2) * TILE * sx, (podkaRoom.y + podkaRoom.h / 2) * TILE * sy + 2);
   }
   for (const agent of state.agents) {
+    if (agent.id === 'ella') continue;
     mmCtx.fillStyle = STATUS_INFO[agentStatus(agent.id)].color;
     mmCtx.beginPath();
     mmCtx.arc(agent.x * sx, agent.y * sy, 2, 0, Math.PI * 2);
     mmCtx.fill();
+  }
+  const ellaMm = state.agents.find((a) => a.id === 'ella');
+  if (ellaMm) {
+    mmCtx.fillStyle = '#e11d63';
+    mmCtx.beginPath();
+    mmCtx.arc(ellaMm.x * sx, ellaMm.y * sy, 4.5, 0, Math.PI * 2);
+    mmCtx.fill();
+    mmCtx.strokeStyle = '#ffffff'; mmCtx.lineWidth = 1.6; mmCtx.stroke();
+    mmCtx.fillStyle = '#ffffff';
+    mmCtx.font = '800 6.5px Arial, sans-serif'; mmCtx.textAlign = 'center';
+    mmCtx.fillText('E', ellaMm.x * sx, ellaMm.y * sy + 2.2);
   }
   mmCtx.fillStyle = '#f97316';
   mmCtx.beginPath();
@@ -2788,8 +3015,24 @@ function followPath(entity, dt, speed) {
     return followPath(entity, dt, speed);
   }
   const step = Math.min(dist, speed * dt);
-  entity.x += (dx / dist) * step;
-  entity.y += (dy / dist) * step;
+  const nx = entity.x + (dx / dist) * step;
+  const ny = entity.y + (dy / dist) * step;
+  if (!canStandAt(nx, ny)) {
+    // Física: não corta quina de parede/móvel. Tenta deslizar por um
+    // eixo; se não der, recalcula a rota contornando; sem rota, para.
+    if (canStandAt(nx, entity.y)) entity.x = nx;
+    else if (canStandAt(entity.x, ny)) entity.y = ny;
+    else {
+      const goal = entity.path[entity.path.length - 1];
+      const reroute = goal ? findPath(entity.x, entity.y, goal.x, goal.y) : [];
+      entity.path = reroute;
+      if (!reroute.length) { entity.moving = false; return true; }
+      return false;
+    }
+  } else {
+    entity.x = nx;
+    entity.y = ny;
+  }
   entity.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
   entity.moving = true;
   entity.walkPhase += dt * 11;
@@ -2822,6 +3065,7 @@ function update(dt) {
   if (vx || vy) {
     introFrame = false;
     cameraManual = false;
+    state.cameraFocusAgentId = null;
     kaique.path = [];
     state.pendingOpenAgentId = null;
     const len = Math.hypot(vx, vy);
@@ -2847,6 +3091,8 @@ function update(dt) {
 
   updateEllaRound(dt);
   syncRestVisuals(dt);
+  syncAgentPositions(dt);
+  syncRoomConversation(dt);
   if (miguel.path.length) {
     const arrivedMiguel = followPath(miguel, dt, 150);
     if (arrivedMiguel) miguel.moving = false;
@@ -2892,8 +3138,12 @@ function update(dt) {
     : Math.min(world - view / 2, Math.max(view / 2, v)));
   // No enquadramento inicial a câmera fica parada mostrando a faixa
   // norte/Diretoria+Big Boss; ao primeiro movimento ela passa a seguir.
-  const targetX = (introFrame || cameraManual) ? camera.x : clampCam(kaique.x, viewW, WORLD_W * TILE);
-  const targetY = (introFrame || cameraManual) ? camera.y : clampCam(kaique.y, viewH, WORLD_H * TILE);
+  const focusAgent = state.cameraFocusAgentId
+    ? state.agents.find((a) => a.id === state.cameraFocusAgentId) : null;
+  const targetX = focusAgent ? clampCam(focusAgent.x, viewW, WORLD_W * TILE)
+    : (introFrame || cameraManual) ? camera.x : clampCam(kaique.x, viewW, WORLD_W * TILE);
+  const targetY = focusAgent ? clampCam(focusAgent.y, viewH, WORLD_H * TILE)
+    : (introFrame || cameraManual) ? camera.y : clampCam(kaique.y, viewH, WORLD_H * TILE);
   camera.x += (targetX - camera.x) * Math.min(1, dt * 7);
   camera.y += (targetY - camera.y) * Math.min(1, dt * 7);
 
@@ -2913,10 +3163,10 @@ function update(dt) {
     || (!$('#panel').hidden && !kaique.pose && !state.nearSeat);
   if (kaique.pose) {
     $('#prompt').innerHTML = kaique.pose.kind === 'lie'
-      ? '🏖️ Deitado na rede — <strong>E</strong>, setas ou clique para levantar'
-      : '🪑 Sentado — <strong>E</strong>, setas ou clique para levantar';
+      ? '🏖️ Deitado na rede — <strong>X</strong>, setas ou toque para levantar'
+      : '🪑 Sentado — <strong>X</strong>, setas ou toque para levantar';
   } else if (state.nearSeat) {
-    $('#prompt').innerHTML = `Pressione <strong>E</strong> ou toque para <strong>${esc(state.nearSeat.verb)}</strong>`;
+    $('#prompt').innerHTML = `Pressione <strong>X</strong> ou toque para <strong>${esc(state.nearSeat.verb)}</strong>`;
   } else if (nearest) {
     $('#prompt').innerHTML = `Pressione <strong>E</strong> ou toque para falar com <strong>${esc(nearest.name.split(' ')[0])}</strong>`;
   } else if (state.nearMiguel) {
@@ -2972,6 +3222,25 @@ function goToAgent(agentId, openOnArrive = true) {
   }
 }
 
+function goToElla() {
+  const ella = state.agents.find((a) => a.id === 'ella');
+  if (!ella) return;
+  introFrame = false; cameraManual = false;
+  state.cameraFocusAgentId = 'ella';
+  if (camera.zoom < 0.85) setZoom(0.95);
+  camera.x = ella.x; camera.y = ella.y;
+  goToAgent('ella', false);
+  toast(`📍 A Ella está em: ${ellaWhereabouts()}. Câmera nela; ande para a câmera voltar pra você.`);
+}
+function callElla() {
+  const ella = state.agents.find((a) => a.id === 'ella');
+  if (!ella) return;
+  ellaReturningHome = false;
+  summonAgent(ella);
+  setLiveBalloon('ella', 'Tô indo até você, Kaique! 🚶', 9000);
+  toast('📣 Chamei a Ella — ela vem andando até você.');
+  watchAgentArrival('ella');
+}
 function bindInput() {
   window.addEventListener('keydown', (e) => {
     const tag = (e.target.tagName || '').toLowerCase();
@@ -2979,8 +3248,8 @@ function bindInput() {
     const key = e.key.toLowerCase();
     if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key)) e.preventDefault();
     keys.add(key);
-    if (key === 'e' && kaique.pose) standUp();
-    else if (key === 'e' && state.nearSeat && !editor.on) takeSeat(state.nearSeat);
+    if ((key === 'x' || key === 'e') && kaique.pose) standUp();
+    else if ((key === 'x' || key === 'e') && state.nearSeat && !editor.on) takeSeat(state.nearSeat);
     else if (key === 'e' && state.nearAgent) { state.screenAgentId = state.nearAgent.id; openAgentPanel(state.nearAgent.id); }
     else if (key === 'e' && state.nearMiguel) openPodkaPanel();
     if (editor.on && key === 'r') rotateSelectedFurniture();
@@ -3344,7 +3613,7 @@ function setAgents(list) {
 
 function updateEllaHud() {
   const status = agentStatus('ella');
-  $('#ella-status').textContent = `Diretoria · ${STATUS_INFO[status].label}`;
+  $('#ella-status').textContent = ellaWhereabouts();
   $('#ella-dot').className = `status-dot ${status}`;
   const approvals = isGuest() ? 0 : state.tasks.filter((t) => t.status === 'aguardando_aprovacao').length;
   const badge = $('#approvals-count');
@@ -3391,6 +3660,20 @@ async function loadOfficeData() {
   return true;
 }
 
+async function refreshMeetings() {
+  const res = await api('/api/meetings');
+  if (!res.ok || !Array.isArray(res.data.meetings)) return;
+  const wasActive = state.activeMeetingId;
+  const byId = new Map(state.meetings.map((m) => [m.id, m]));
+  for (const m of res.data.meetings) byId.set(m.id, m);
+  state.meetings = [...byId.values()]
+    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  const active = state.meetings.find((m) => m.status === 'em_andamento');
+  state.activeMeetingId = active ? active.id : null;
+  if (wasActive && !state.activeMeetingId) returnEveryoneHome();
+  updateSoundBar();
+  updateEllaHud();
+}
 async function refreshTasks() {
   const prevTasks = state.tasks;
   const res = await api('/api/tasks');
@@ -4095,6 +4378,70 @@ let voicesMuted = false;
 let lastSpoken = null; // { agentId, text, source }
 let voiceAudioCtx = null;
 let voiceAudioSource = null;
+/* Som de verdade (bug 17/12: reunião/departamentos sem som): o
+   navegador (Safari/iPhone principalmente) só libera áudio depois de
+   um toque/clique. Sem gesto, AudioContext nasce suspenso e a fala
+   "tocava" no vazio sem cair pro fallback. Agora: destrava no
+   primeiro gesto, confere se realmente saiu som e, se não saiu,
+   mostra botão grande "Ativar som" em vez de fingir que falou. */
+let webAudioUnlocked = false;
+let speechUnlocked = false;
+let audioUnlockTried = false;
+const audioUnlocked = () => webAudioUnlocked || speechUnlocked;
+function primeAudio() {
+  audioUnlockTried = true;
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (Ctx) {
+      if (!voiceAudioCtx) voiceAudioCtx = new Ctx();
+      if (voiceAudioCtx.state === 'suspended') voiceAudioCtx.resume();
+      const osc = voiceAudioCtx.createOscillator();
+      const gain = voiceAudioCtx.createGain();
+      gain.gain.value = 0;
+      osc.connect(gain); gain.connect(voiceAudioCtx.destination);
+      osc.start(); osc.stop(voiceAudioCtx.currentTime + 0.03);
+      if (voiceAudioCtx.state === 'running') webAudioUnlocked = true;
+      voiceAudioCtx.onstatechange = () => {
+        webAudioUnlocked = voiceAudioCtx.state === 'running';
+        updateSoundBar();
+      };
+    }
+  } catch { /* sem WebAudio: fallback é a voz do navegador */ }
+  try {
+    if (window.speechSynthesis) {
+      const utter = new SpeechSynthesisUtterance('.');
+      utter.volume = 0; utter.rate = 4;
+      window.speechSynthesis.speak(utter);
+      speechUnlocked = true;
+    }
+  } catch { /* idem */ }
+  updateSoundBar();
+  return audioUnlocked();
+}
+function updateSoundBar() {
+  const bar = document.getElementById('sound-bar');
+  if (!bar) return;
+  const meeting = state.meetings.find((m) => m.id === state.activeMeetingId);
+  const room = currentRoom();
+  const roomAgents = room ? state.agents.filter((a) =>
+    roomAtTile(Math.floor(a.x / TILE), Math.floor(a.y / TILE))?.id === room.id) : [];
+  const speaking = state.speakingAgentId
+    ? (state.agents.find((a) => a.id === state.speakingAgentId)?.name.split(' ')[0] || 'Miguel')
+    : null;
+  const show = Boolean(meeting) || speaking || voicesMuted
+    || (!audioUnlocked() && roomAgents.length > 0);
+  bar.hidden = !show;
+  if (!show) return;
+  const label = document.getElementById('sound-bar-label');
+  const btn = document.getElementById('sound-bar-btn');
+  if (speaking) label.textContent = `🔊 ${speaking} falando…`;
+  else if (voicesMuted) label.textContent = '🔇 Vozes silenciadas';
+  else if (meeting) label.textContent = `🔴 Reunião ao vivo · Ella presidindo na Sala de Reunião`;
+  else label.textContent = `🔊 ${room.name}: a equipe conversa por voz aqui`;
+  btn.textContent = voicesMuted ? '🔊 Ligar vozes e ouvir'
+    : !audioUnlocked() ? '🔊 Ativar som e ouvir'
+    : meeting ? '🔊 Ouvir reunião' : '🔊 Ouvir a equipe';
+}
 
 function agentVoiceProfile(agentId) {
   return voiceProfileFor(agentId, state.agents.find((a) => a.id === agentId));
@@ -4137,8 +4484,23 @@ async function speakWithBrowserVoice(agentId, text, profile) {
   utter.voice = (pool.length ? pool[profile.voiceSlot % pool.length] : null) || null;
   utter.pitch = profile.pitch;
   utter.rate = profile.rate;
-  window.speechSynthesis.speak(utter);
-  return true;
+  // Só diz que falou se a fala REALMENTE começou (Safari bloqueia
+  // síntese sem gesto e antes isso passava como "falou" em silêncio).
+  return new Promise((resolve) => {
+    let started = false;
+    const startTimer = setTimeout(() => { if (!started) resolve(false); }, 1600);
+    utter.onstart = () => { started = true; clearTimeout(startTimer); speechUnlocked = true; };
+    utter.onend = () => { clearTimeout(startTimer); resolve(started); };
+    utter.onerror = () => { clearTimeout(startTimer); resolve(false); };
+    window.speechSynthesis.speak(utter);
+    // Alguns navegadores não disparam onstart: se está falando, vale.
+    setTimeout(() => {
+      if (!started && window.speechSynthesis.speaking) {
+        started = true; clearTimeout(startTimer); speechUnlocked = true;
+      }
+    }, 500);
+    setTimeout(() => resolve(started), Math.min(30000, 4000 + text.length * 110));
+  });
 }
 async function playNvidiaVoice(agentId, text, profile) {
   if (isGuest()) return false; // convidado não usa a chave do dono
@@ -4154,7 +4516,10 @@ async function playNvidiaVoice(agentId, text, profile) {
   const Ctx = window.AudioContext || window.webkitAudioContext;
   if (!Ctx) return false;
   if (!voiceAudioCtx) voiceAudioCtx = new Ctx();
-  if (voiceAudioCtx.state === 'suspended') await voiceAudioCtx.resume();
+  if (voiceAudioCtx.state === 'suspended') {
+    try { await voiceAudioCtx.resume(); } catch { /* segue suspenso */ }
+  }
+  if (voiceAudioCtx.state !== 'running') return false; // sem gesto: fallback honesto
   const buffer = await voiceAudioCtx.decodeAudioData(bytes.slice(0));
   const source = voiceAudioCtx.createBufferSource();
   source.buffer = buffer;
@@ -4184,8 +4549,14 @@ async function playNvidiaVoice(agentId, text, profile) {
   }
   node.connect(voiceAudioCtx.destination);
   voiceAudioSource = source;
-  source.start();
-  return true;
+  webAudioUnlocked = true;
+  // Espera a fala terminar de verdade: reunião fala um por vez,
+  // balão sincronizado com o áudio, ninguém por cima do outro.
+  return new Promise((resolve) => {
+    source.onended = () => resolve(true);
+    try { source.start(); } catch { resolve(false); }
+    setTimeout(() => resolve(true), Math.min(45000, 6000 + text.length * 130));
+  });
 }
 let speakToken = 0;
 async function speakAs(agentId, text, { force = false } = {}) {
@@ -4199,8 +4570,12 @@ async function speakAs(agentId, text, { force = false } = {}) {
     return { spoke: false, source: 'muted', muted: true, profile };
   }
   stopAgentVoice();
+  state.speakingAgentId = agentId;
+  setLiveBalloon(agentId, clean, Math.min(30000, 3500 + clean.length * 95));
+  updateSoundBar();
   try {
     if (await playNvidiaVoice(agentId, clean, profile)) {
+      if (token === speakToken) { state.speakingAgentId = null; updateSoundBar(); }
       if (token !== speakToken) return { spoke: false, source: 'superseded', profile };
       lastSpoken.source = 'nvidia';
       return { spoke: true, source: 'nvidia', profile };
@@ -4208,7 +4583,10 @@ async function speakAs(agentId, text, { force = false } = {}) {
   } catch { /* fallback do navegador abaixo */ }
   if (token !== speakToken) return { spoke: false, source: 'superseded', profile };
   const spoke = await speakWithBrowserVoice(agentId, clean, profile);
+  if (token === speakToken) { state.speakingAgentId = null; updateSoundBar(); }
+  if (!spoke) { webAudioUnlocked = false; speechUnlocked = false; }
   lastSpoken.source = spoke ? 'browser' : 'none';
+  updateSoundBar();
   return { spoke, source: lastSpoken.source, profile };
 }
 function voiceSourceLabel(source, profile = null) {
@@ -4233,8 +4611,120 @@ function toggleVoicesMuted() {
   voicesMuted = !voicesMuted;
   writeLocal(LS.voicesMuted, voicesMuted);
   if (voicesMuted) stopAgentVoice();
+  if (!voicesMuted) primeAudio();
   updateVoicesButton();
+  updateSoundBar();
   toast(voicesMuted ? 'Vozes dos agentes silenciadas.' : 'Vozes dos agentes ligadas.');
+}
+
+/* Conversa da sala: entrar num departamento (Financeiro incluso) =
+   agentes presentes conversam com voz própria, um por vez, ligado ao
+   trabalho real/status — sem inventar cliente, valor ou resultado.
+   Cooldown por sala pra não virar ruído; sem som liberado, a barra
+   de som oferece o toque que o navegador exige. */
+const roomTalkCooldown = new Map();
+let lastRoomId = null;
+let roomTalkBusy = false;
+async function speakRoomConversation(room, { force = false } = {}) {
+  if (!room || roomTalkBusy || state.speakingAgentId || meetingBusy) return false;
+  if (isGuest()) return false;
+  const present = state.agents.filter((a) =>
+    roomAtTile(Math.floor(a.x / TILE), Math.floor(a.y / TILE))?.id === room.id);
+  if (!present.length) return false;
+  if (!force && Date.now() < (roomTalkCooldown.get(room.id) || 0)) return false;
+  roomTalkCooldown.set(room.id, Date.now() + 180_000);
+  roomTalkBusy = true;
+  try {
+    // Ella primeiro se estiver na sala; depois quem tem tarefa, até 3 vozes.
+    const ordered = [...present].sort((a, b) =>
+      (a.id === 'ella' ? -1 : b.id === 'ella' ? 1 : 0)
+      || ((currentTask(b.id) ? 1 : 0) - (currentTask(a.id) ? 1 : 0)));
+    for (const agent of ordered.slice(0, 3)) {
+      if (currentRoom()?.id !== room.id && !force) break;
+      const first = agent.name.split(' ')[0];
+      const line = agent.id === 'ella'
+        ? `Oi, Kaique. Estou aqui na ${room.name}. ${directAgentStatusLine(agent)}`
+        : `Oi, Kaique, aqui é ${first}, do ${room.name}. ${directAgentStatusLine(agent)}`;
+      const voice = await speakAs(agent.id, line);
+      if (!voice.spoke) updateSoundBar(); // segue a rodada; barra oferece ativar som
+    }
+    return true;
+  } finally {
+    roomTalkBusy = false;
+    updateSoundBar();
+  }
+}
+function syncRoomConversation(dt) {
+  void dt;
+  const room = currentRoom();
+  const id = room ? room.id : null;
+  if (id === lastRoomId) return;
+  lastRoomId = id;
+  updateSoundBar();
+  if (!room || state.activeMeetingId || isGuest()) return;
+  if (!voicesMuted) {
+    // Pequena espera pra ele entrar de verdade na sala.
+    setTimeout(() => {
+      if (currentRoom()?.id === room.id && !state.activeMeetingId) {
+        speakRoomConversation(room);
+      }
+    }, 900);
+  }
+}
+/* Rodada de abertura da reunião: Ella, Léo, Bia, Sara e Otto (frente
+   geral) falam um por vez com voz própria e status real — a reunião
+   não fica muda esperando o Kaique adivinhar que precisa escrever. */
+let meetingOpeningBusy = false;
+async function speakMeetingOpening(meeting) {
+  if (!meeting || meetingOpeningBusy || roomTalkBusy) return false;
+  meetingOpeningBusy = true;
+  try {
+    const front = meetingFront(meeting);
+    const ids = ['ella', ...(FRONT_AGENTS[front.id] || FRONT_AGENTS.geral)];
+    for (const id of [...new Set(ids)]) {
+      if (state.activeMeetingId !== meeting.id) break;
+      const agent = state.agents.find((a) => a.id === id);
+      if (!agent) continue;
+      const first = agent.name.split(' ')[0];
+      const line = id === 'ella'
+        ? `Reunião aberta, Kaique. Estou presidindo aqui na Sala de Reunião${meeting.agenda ? `. Pauta: ${meeting.agenda}` : ''}. Mesa, cada um fala sua parte.`
+        : `Aqui é ${first}. ${directAgentStatusLine(agent)}`;
+      appendMeetingMessage(meeting, agent.id, agent.name, line, 'abertura');
+      saveMeetingsLocal();
+      if (currentPanel && currentPanel.kind === 'meetings') openMeetingsPanel();
+      const voice = await speakAs(agent.id, line);
+      if (!voice.spoke) updateSoundBar(); // segue a rodada; barra oferece ativar som
+    }
+    saveMeetingsLocal();
+    syncMeeting(meeting, { quiet: true });
+    return true;
+  } finally {
+    meetingOpeningBusy = false;
+    updateSoundBar();
+  }
+}
+async function hearCurrentRoomOrMeeting() {
+  primeAudio();
+  if (voicesMuted) {
+    voicesMuted = false;
+    writeLocal(LS.voicesMuted, false);
+    updateVoicesButton();
+  }
+  const meeting = state.meetings.find((m) => m.id === state.activeMeetingId);
+  if (meeting) {
+    const ok = await speakMeetingOpening(meeting);
+    if (!ok) toast('Toque de novo em “Ouvir reunião” — o Safari libera o som no toque.', 'warn');
+    return;
+  }
+  const room = currentRoom();
+  if (room) {
+    roomTalkCooldown.delete(room.id);
+    const ok = await speakRoomConversation(room, { force: true });
+    if (!ok) toast('Entre numa sala com a equipe e toque em “Ouvir a equipe”.', 'warn');
+  } else {
+    toast('Som ativado. Entre numa sala ou comece a reunião que a equipe fala.', 'warn');
+  }
+  updateSoundBar();
 }
 
 async function createDelegatedTask({ title, description, agent, front, original, priority = 'media', startNow = false }) {
@@ -5186,8 +5676,13 @@ function startLiveMeeting(text) {
   saveMeetingsLocal();
   syncMeeting(meeting, { quiet: true });
   openMeetingsPanel();
-  speakAs('ella', `Reunião aberta, Kaique. Todos os agentes convocados pra sala de reunião. Pode falar que a gente dá ideia em tempo real.`);
-  if (pedido) sendMeetingMessage(meeting, pedido);
+  updateSoundBar();
+  // Rodada de abertura com som (Ella + frente falam um por vez);
+  // com pedido, a mesa responde ao pedido em seguida.
+  (async () => {
+    await speakMeetingOpening(meeting);
+    if (pedido && state.activeMeetingId === meeting.id) sendMeetingMessage(meeting, pedido);
+  })();
   return meeting;
 }
 
@@ -5664,7 +6159,11 @@ function startMeeting(meetingId) {
   saveMeetingsLocal();
   syncMeeting(meeting, { quiet: true });
 
+  for (const id of meeting.participants) summonedUntil.delete(id);
+  ellaReturningHome = false;
   seatMeetingParticipants(meeting);
+  updateSoundBar();
+  updateEllaHud();
   $('#kaique-status').value = 'em_reuniao';
   writeLocal(LS.status, 'em_reuniao');
   toast(`Reunião "${meeting.title}" começou: os ${meeting.participants.length} agentes a caminho da sala de reunião.`);
@@ -5680,13 +6179,18 @@ function endMeeting(meetingId) {
   state.activeMeetingId = null;
   saveMeetingsLocal();
   syncMeeting(meeting);
-  for (const agentId of meeting.participants || []) {
+  // Encerrou: todo mundo volta ANDANDO pra sua mesa/sala, Ella
+  // incluída mesmo se a lista antiga de participantes não a tinha.
+  const returning = new Set([...(meeting.participants || []), 'ella', 'miguel',
+    ...state.agents.filter((a) =>
+      roomAtTile(Math.floor(a.x / TILE), Math.floor(a.y / TILE))?.id === 'ala-reuniao')
+      .map((a) => a.id)]);
+  for (const agentId of returning) {
     const agent = agentId === 'miguel' ? miguel : state.agents.find((a) => a.id === agentId);
-    if (!agent) continue;
-    const home = agentId === 'miguel' ? miguelHome() : { x: agent.homeX, y: agent.homeY };
-    agent.path = findPath(agent.x, agent.y, home.x, home.y);
-    agent.seatDir = 'down';
+    if (agent) sendAgentHome(agent, { balloon: agentId === 'ella' });
   }
+  updateSoundBar();
+  updateEllaHud();
   $('#kaique-status').value = 'disponivel';
   writeLocal(LS.status, 'disponivel');
   const taskCount = (meeting.decisions || []).filter((d) => d && d.taskId).length;
@@ -5754,6 +6258,13 @@ function bindHud() {
   if (voicesBtn) voicesBtn.addEventListener('click', toggleVoicesMuted);
   if (window.speechSynthesis) window.speechSynthesis.getVoices(); // aquece a lista de vozes pt-BR
   $('#ella-hud').addEventListener('click', () => openAgentPanel('ella'));
+  $('#btn-goto-ella').addEventListener('click', (e) => { e.stopPropagation(); primeAudio(); goToElla(); });
+  $('#btn-call-ella').addEventListener('click', (e) => { e.stopPropagation(); primeAudio(); callElla(); });
+  $('#sound-bar-btn').addEventListener('click', () => hearCurrentRoomOrMeeting());
+  // Primeiro gesto destrava o som (exigência do Safari/iPhone).
+  window.addEventListener('pointerdown', () => { if (!audioUnlocked()) primeAudio(); }, { passive: true });
+  window.addEventListener('keydown', () => { if (!audioUnlocked()) primeAudio(); });
+  updateSoundBar();
 
   const statusSelect = $('#kaique-status');
   statusSelect.value = readLocal(LS.status, 'disponivel');
@@ -7670,6 +8181,7 @@ async function enterOffice() {
   // Atualiza tarefas de tempos em tempos (status real das Issues).
   setInterval(async () => {
     await refreshTasks();
+    await refreshMeetings();
     loadCustomFurniture();
     const playingAudio = [...document.querySelectorAll('#panel-body audio')]
       .some((audio) => !audio.paused && !audio.ended);
