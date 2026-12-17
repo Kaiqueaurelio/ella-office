@@ -8,15 +8,18 @@ const app = readFileSync(path.join(root, 'js/app.js'), 'utf8');
 let failed = 0;
 const check = (name, ok) => { console.log(`${ok ? 'ok  ' : 'ERRO'} ${name}`); if (!ok) failed += 1; };
 
-// Geometria replicada de meetingSeats(): Ala de Reunião 60x14 em (2,62), mesa em (16,67).
-const TILE = 32, tx = 16, ty = 67;
-const seats = [{ x: (tx - 1) * TILE + 16, y: (ty + 1) * TILE + 20 }];
-for (let i = 0; i < 15; i++) seats.push({ x: (tx + 1 + i * 2) * TILE + 16, y: (ty - 1) * TILE + 4 });
-for (let i = 0; i < 15; i++) seats.push({ x: (tx + 1 + i * 2) * TILE + 16, y: (ty + 4) * TILE + 4 });
-seats.push({ x: (tx + 32) * TILE + 16, y: (ty + 1) * TILE + 20 });
-check(`32 lugares exatos na Ala de Reunião (${seats.length})`, seats.length === 32);
-check('assentos dentro da Ala de Reunião', seats.every((s) => s.x > 2 * TILE && s.x < 62 * TILE && s.y > 62 * TILE && s.y < 76 * TILE));
-check('ala separada e privada no mapa', app.includes("id: 'ala-reuniao'") && app.includes("name: 'Ala de Reunião'"));
+// Geometria replicada de meetingSeats(): Sala de Reunião 20x9 em (22,16)
+// entre Estúdio Podka e Sala de Lazer, mesa em (24,19).
+const TILE = 32, tx = 24, ty = 19;
+const seats = [{ x: (tx - 1) * TILE + 16, y: (ty + 1) * TILE + 12 }];
+for (let i = 0; i < 15; i++) seats.push({ x: (tx + i) * TILE + 16, y: (ty - 1) * TILE + 14 });
+for (let i = 0; i < 15; i++) seats.push({ x: (tx + i) * TILE + 16, y: (ty + 3) * TILE + 4 });
+seats.push({ x: (tx + 16) * TILE + 16, y: (ty + 1) * TILE + 12 });
+check(`32 lugares exatos na Sala de Reunião (${seats.length})`, seats.length === 32);
+check('assentos dentro da Sala de Reunião', seats.every((s) => s.x > 22 * TILE && s.x < 42 * TILE && s.y > 16 * TILE && s.y < 25 * TILE));
+check('reunião entre Podka e Lazer, privada', app.includes("id: 'ala-reuniao', name: 'Sala de Reunião'")
+  && app.indexOf("id: 'estudio-podka'") < app.indexOf("id: 'ala-reuniao'")
+  && app.indexOf("id: 'ala-reuniao'") < app.indexOf("id: 'area-lazer'"));
 check('áreas privadas isolam áudio/vídeo', app.includes('function canHearPerson(person)')
   && app.includes('canHearPerson(person) && personDistance(person) <= VOICE_NEAR'));
 check('aviso de área privada ao entrar', app.includes('updatePrivateBanner()') && app.includes('Área privada'));

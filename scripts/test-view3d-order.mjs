@@ -64,8 +64,8 @@ check('galeria vazia é honesta', app.includes('Nenhuma entrega registrada nas t
 // Convidado e cache
 check('convidado sem pedido/ideias/entregas',
   app.includes("'btn-order', 'btn-ideas', 'btn-gallery'"));
-check('assets versionados v20261217h', index.includes('v=20261217h') && sw.includes('v=20261217h'));
-check('service worker v27', sw.includes('ella-office-shell-v27'));
+check('assets versionados v20261217j', index.includes('v=20261217j') && sw.includes('v=20261217j'));
+check('service worker v29', sw.includes('ella-office-shell-v29'));
 
 if (failures) {
   console.error(`\n${failures} verificação(ões) falharam.`);

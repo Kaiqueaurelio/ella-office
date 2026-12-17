@@ -57,6 +57,7 @@ const state = {
   followId: null,
   tileworkUrl: null,
   screenAgentId: null,
+  tv: { on: false, source: '', url: '', title: '' },
 };
 
 const kaique = {
@@ -101,7 +102,10 @@ const joystickVec = { x: 0, y: 0 };
 /* ================= Planta do escritório ================= */
 
 const ROOMS = [
-  { id: 'diretoria', name: 'Diretoria', department: 'Diretoria', x: 2, y: 2, w: 14, h: 12, rug: '#b9a7e6', doorSide: 'bottom', private: true },
+  // Sala da Ella e sala do Miguel SEPARADAS (pedido do Kaique 17/12):
+  // cada uma área privada com parede, porta, mesa e telinha próprias.
+  { id: 'diretoria', name: 'Sala da Ella', department: 'Diretoria', x: 2, y: 2, w: 7, h: 12, rug: '#b9a7e6', doorSide: 'bottom', private: true },
+  { id: 'sala-miguel', name: 'Sala do Miguel', department: null, x: 9, y: 2, w: 7, h: 12, rug: '#f2c99a', doorSide: 'bottom', private: true },
   // Lado a lado com a Diretoria, parede compartilhada e um pouco maior
   // que a sala da Ella (15x12 contra 14x12) — nunca menor.
   { id: 'big-boss', name: 'Sala do Big Boss', department: null, x: 16, y: 2, w: 15, h: 12, rug: '#8ea6d8', doorSide: 'bottom', private: true },
@@ -113,15 +117,17 @@ const ROOMS = [
   { id: 'recepcao', name: 'Recepção', department: null, x: 2, y: 41, w: 28, h: 7, rug: '#c9d6ea', doorSide: 'top' },
   { id: 'comum', name: 'Área comum · Copa', department: null, x: 32, y: 41, w: 30, h: 7, rug: '#f2ddba', doorSide: 'top' },
   // Estúdio do Podka Podcast: Ella e Miguel Costa gravam os episódios.
-  { id: 'estudio-podka', name: 'Estúdio Podka', department: null, x: 2, y: 16, w: 29, h: 9, rug: '#3b2a4d', doorSide: 'top', private: true },
-  { id: 'area-lazer', name: 'Área de Lazer', department: null, x: 33, y: 16, w: 29, h: 9, rug: '#f6c177', doorSide: 'top' },
+  // Ordem pedida pelo Kaique: Estúdio Podka | Sala de Reunião | Lazer.
+  { id: 'estudio-podka', name: 'Estúdio Podka', department: null, x: 2, y: 16, w: 20, h: 9, rug: '#3b2a4d', doorSide: 'top', private: true },
+  { id: 'ala-reuniao', name: 'Sala de Reunião', department: null, x: 22, y: 16, w: 20, h: 9, rug: '#7c6bb0', doorSide: 'top', private: true },
+  { id: 'area-lazer', name: 'Sala de Lazer', department: null, x: 42, y: 16, w: 20, h: 9, rug: '#f6c177', doorSide: 'top' },
   { id: 'sala-descanso', name: 'Sala de Descanso', department: null, x: 2, y: 50, w: 28, h: 10, rug: '#a7c4a0', doorSide: 'top' },
   { id: 'area-verde', name: 'Área Verde', department: null, x: 65, y: 2, w: 19, h: 73, rug: '#4a7c43', doorSide: 'top', outdoor: true },
   // Ala de Reunião separada (experiência estilo Gather, identidade
   // Decode): mesa central com 32 lugares, área privada — quem está
   // dentro só ouve/vê quem está dentro. Reunião geral acontece aqui,
   // não mais apertada na Diretoria (Ella+Miguel ficam na Diretoria).
-  { id: 'ala-reuniao', name: 'Ala de Reunião', department: null, x: 2, y: 62, w: 60, h: 14, rug: '#7c6bb0', doorSide: 'top', private: true },
+  { id: 'espaco-livre', name: 'Espaço Livre', department: null, x: 2, y: 62, w: 60, h: 14, rug: '#a7c4a0', doorSide: 'top' },
 ];
 const roomByDept = Object.fromEntries(ROOMS.filter((r) => r.department).map((r) => [r.department, r]));
 
@@ -190,18 +196,28 @@ function buildMap() {
     furniture.push({ type: 'board', x: room.x + room.w - 6, y: room.y + 1, w: 4, h: 1 });
   }
 
-  const dir = roomByDept.Diretoria;
-  furniture.push({ type: 'meeting-table', x: dir.x + 5, y: dir.y + 5, w: 8, h: 3 });
-  blockRect(dir.x + 5, dir.y + 5, 8, 3);
-  furniture.push({ type: 'desk', x: dir.x + 1, y: dir.y + 2, w: 2, h: 1 }); // mesa da Ella
-  blockRect(dir.x + 1, dir.y + 2, 2, 1);
-  furniture.push({ type: 'shelf', x: dir.x + 1, y: dir.y + 9, w: 4, h: 1 });
-  blockRect(dir.x + 1, dir.y + 9, 4, 1);
-  furniture.push({ type: 'board', x: dir.x + 11, y: dir.y + 1, w: 5, h: 1 });
+  const dir = roomByDept.Diretoria; // Sala da Ella
+  furniture.push({ type: 'desk', x: dir.x + 2, y: dir.y + 2, w: 2, h: 1 }); // mesa da Ella
+  blockRect(dir.x + 2, dir.y + 2, 2, 1);
+  furniture.push({ type: 'shelf', x: dir.x + 1, y: dir.y + 9, w: 3, h: 1 });
+  blockRect(dir.x + 1, dir.y + 9, 3, 1);
+  furniture.push({ type: 'board', x: dir.x + 1, y: dir.y + 1, w: 4, h: 1 });
   furniture.push({ type: 'plant', x: dir.x + dir.w - 2, y: dir.y + dir.h - 2, w: 1, h: 1 });
   blockRect(dir.x + dir.w - 2, dir.y + dir.h - 2, 1, 1);
-  furniture.push({ type: 'sofa', x: dir.x + 11, y: dir.y + 9, w: 4, h: 1 });
-  blockRect(dir.x + 11, dir.y + 9, 4, 1);
+  furniture.push({ type: 'armchair', x: dir.x + 3, y: dir.y + 7, w: 2, h: 1 });
+  blockRect(dir.x + 3, dir.y + 7, 2, 1);
+  // Sala do Miguel Costa, separada da Ella: mesa com telinha, estante,
+  // poltrona, planta e quadro próprios.
+  const mig = ROOMS.find((r) => r.id === 'sala-miguel');
+  furniture.push({ type: 'desk', x: mig.x + 2, y: mig.y + 2, w: 2, h: 1 }); // mesa do Miguel
+  blockRect(mig.x + 2, mig.y + 2, 2, 1);
+  furniture.push({ type: 'shelf', x: mig.x + 1, y: mig.y + 9, w: 3, h: 1 });
+  blockRect(mig.x + 1, mig.y + 9, 3, 1);
+  furniture.push({ type: 'art', x: mig.x + 1, y: mig.y + 1, w: 4, h: 1 });
+  furniture.push({ type: 'armchair', x: mig.x + 3, y: mig.y + 7, w: 2, h: 1 });
+  blockRect(mig.x + 3, mig.y + 7, 2, 1);
+  furniture.push({ type: 'plant', x: mig.x + mig.w - 2, y: mig.y + mig.h - 2, w: 1, h: 1 });
+  blockRect(mig.x + mig.w - 2, mig.y + mig.h - 2, 1, 1);
 
   // Sala do Big Boss: mesa grande do Kaique com computador, estante,
   // quadro, sofá e planta — colada na Diretoria, porta alinhada com a dela.
@@ -223,7 +239,7 @@ function buildMap() {
 
   // Porta direta na parede compartilhada Diretoria <-> Sala do Big Boss.
   blocked[dir.y + 7][boss.x] = false;
-  blocked[dir.y + 8][boss.x] = false;
+  blocked[dir.y + 8][boss.x] = false; // porta Sala do Miguel <-> Big Boss
 
   // Recepção: balcão e sofá. Área comum: mesa da copa, sofá, geladeira.
   const rec = ROOMS.find((r) => r.id === 'recepcao');
@@ -249,15 +265,15 @@ function buildMap() {
   // painéis acústicos, placa PODKA e letreiro NO AR.
   const studio = ROOMS.find((r) => r.id === 'estudio-podka');
   furniture.push({ type: 'acoustic', x: studio.x + 2, y: studio.y + 1, w: 8, h: 1 });
-  furniture.push({ type: 'acoustic', x: studio.x + 18, y: studio.y + 1, w: 8, h: 1 });
-  furniture.push({ type: 'podka-sign', x: studio.x + 11, y: studio.y + 1, w: 7, h: 2 });
-  furniture.push({ type: 'noar-sign', x: studio.x + 12, y: studio.y + 3, w: 5, h: 1 });
-  furniture.push({ type: 'podcast-table', x: studio.x + 9, y: studio.y + 4, w: 10, h: 2 });
-  blockRect(studio.x + 9, studio.y + 4, 10, 2);
+  furniture.push({ type: 'acoustic', x: studio.x + 12, y: studio.y + 1, w: 6, h: 1 });
+  furniture.push({ type: 'podka-sign', x: studio.x + 7, y: studio.y + 1, w: 6, h: 2 });
+  furniture.push({ type: 'noar-sign', x: studio.x + 8, y: studio.y + 3, w: 5, h: 1 });
+  furniture.push({ type: 'podcast-table', x: studio.x + 5, y: studio.y + 4, w: 10, h: 2 });
+  blockRect(studio.x + 5, studio.y + 4, 10, 2);
   furniture.push({ type: 'sofa', x: studio.x + 2, y: studio.y + 6, w: 5, h: 1 });
   blockRect(studio.x + 2, studio.y + 6, 5, 1);
-  furniture.push({ type: 'shelf', x: studio.x + 21, y: studio.y + 6, w: 5, h: 1 });
-  blockRect(studio.x + 21, studio.y + 6, 5, 1);
+  furniture.push({ type: 'shelf', x: studio.x + 15, y: studio.y + 6, w: 4, h: 1 });
+  blockRect(studio.x + 15, studio.y + 6, 4, 1);
   furniture.push({ type: 'plant', x: studio.x + 1, y: studio.y + 3, w: 1, h: 1 });
   blockRect(studio.x + 1, studio.y + 3, 1, 1);
   furniture.push({ type: 'plant', x: studio.x + studio.w - 2, y: studio.y + 3, w: 1, h: 1 });
@@ -265,25 +281,25 @@ function buildMap() {
   // Câmeras em tripé e luz de gravação (ring light) apontadas pra mesa.
   furniture.push({ type: 'camera', x: studio.x + 5, y: studio.y + 7, w: 1, h: 1 });
   blockRect(studio.x + 5, studio.y + 7, 1, 1);
-  furniture.push({ type: 'camera', x: studio.x + 23, y: studio.y + 7, w: 1, h: 1 });
-  blockRect(studio.x + 23, studio.y + 7, 1, 1);
-  furniture.push({ type: 'ringlight', x: studio.x + 14, y: studio.y + 7, w: 1, h: 1 });
-  blockRect(studio.x + 14, studio.y + 7, 1, 1);
+  furniture.push({ type: 'camera', x: studio.x + 17, y: studio.y + 7, w: 1, h: 1 });
+  blockRect(studio.x + 17, studio.y + 7, 1, 1);
+  furniture.push({ type: 'ringlight', x: studio.x + 10, y: studio.y + 7, w: 1, h: 1 });
+  blockRect(studio.x + 10, studio.y + 7, 1, 1);
 
   // Área de Lazer: sofás, TV, videogame, mesa de jogos e café.
   const lazer = ROOMS.find((r) => r.id === 'area-lazer');
-  furniture.push({ type: 'tv', x: lazer.x + 11, y: lazer.y + 1, w: 7, h: 1 });
-  furniture.push({ type: 'sofa', x: lazer.x + 10, y: lazer.y + 5, w: 9, h: 1 });
-  blockRect(lazer.x + 10, lazer.y + 5, 9, 1);
+  furniture.push({ type: 'tv', x: lazer.x + 7, y: lazer.y + 1, w: 7, h: 1 });
+  furniture.push({ type: 'sofa', x: lazer.x + 6, y: lazer.y + 5, w: 9, h: 1 });
+  blockRect(lazer.x + 6, lazer.y + 5, 9, 1);
   furniture.push({ type: 'game-table', x: lazer.x + 3, y: lazer.y + 4, w: 5, h: 2 });
   blockRect(lazer.x + 3, lazer.y + 4, 5, 2);
-  furniture.push({ type: 'coffee', x: lazer.x + 23, y: lazer.y + 2, w: 4, h: 1 });
-  blockRect(lazer.x + 23, lazer.y + 2, 4, 1);
+  furniture.push({ type: 'coffee', x: lazer.x + 15, y: lazer.y + 2, w: 4, h: 1 });
+  blockRect(lazer.x + 15, lazer.y + 2, 4, 1);
   furniture.push({ type: 'plant', x: lazer.x + 1, y: lazer.y + 1, w: 1, h: 1 });
   blockRect(lazer.x + 1, lazer.y + 1, 1, 1);
   furniture.push({ type: 'plant', x: lazer.x + lazer.w - 2, y: lazer.y + 6, w: 1, h: 1 });
   blockRect(lazer.x + lazer.w - 2, lazer.y + 6, 1, 1);
-  furniture.push({ type: 'lamp', x: lazer.x + 25, y: lazer.y + 6, w: 1, h: 1 });
+  furniture.push({ type: 'lamp', x: lazer.x + 17, y: lazer.y + 6, w: 1, h: 1 });
 
   // Sala de Descanso/Descompressão: poltronas, puffs, rede, luz baixa.
   const descanso = ROOMS.find((r) => r.id === 'sala-descanso');
@@ -313,6 +329,23 @@ function buildMap() {
   }
   furniture.push({ type: 'lamp', x: verde.x + 2, y: verde.y + 24, w: 1, h: 1 });
   furniture.push({ type: 'lamp', x: verde.x + 16, y: verde.y + 42, w: 1, h: 1 });
+  // Área verde de descontração: rede entre árvores (deitável), mesa de
+  // piquenique com cadeiras sentáveis, plantas e puff — sem bloquear
+  // o caminho de pedra nem a passagem dos agentes.
+  furniture.push({ type: 'hammock', x: verde.x + 8, y: verde.y + 6, w: 5, h: 2 });
+  blockRect(verde.x + 8, verde.y + 6, 5, 2);
+  furniture.push({ type: 'table', x: verde.x + 4, y: verde.y + 34, w: 3, h: 2 });
+  blockRect(verde.x + 4, verde.y + 34, 3, 2);
+  for (const [tx, ty] of [[3, 34], [7, 34], [4, 37], [6, 37]]) {
+    furniture.push({ type: 'chair', x: verde.x + tx, y: verde.y + ty, w: 1, h: 1 });
+    blockRect(verde.x + tx, verde.y + ty, 1, 1);
+  }
+  furniture.push({ type: 'puff', x: verde.x + 13, y: verde.y + 62, w: 2, h: 1 });
+  blockRect(verde.x + 13, verde.y + 62, 2, 1);
+  for (const [tx, ty] of [[2, 12], [16, 18], [2, 58], [15, 68]]) {
+    furniture.push({ type: 'plant', x: verde.x + tx, y: verde.y + ty, w: 1, h: 1 });
+    blockRect(verde.x + tx, verde.y + ty, 1, 1);
+  }
 
   // Ambientação: quadros e luminárias nas salas de departamento.
   for (const room of ROOMS) {
@@ -321,19 +354,21 @@ function buildMap() {
     furniture.push({ type: 'lamp', x: room.x + room.w - 2, y: room.y + room.h - 2, w: 1, h: 1 });
   }
 
-  // Ala de Reunião: mesa central grande (32 lugares), quadro, plantas.
+  // Sala de Reunião (entre Podka e Lazer): mesa central, 32 lugares,
+  // área privada, quadro e planta. Espaço Livre ao sul p/ editor.
   const ala = ROOMS.find((r) => r.id === 'ala-reuniao');
-  furniture.push({ type: 'meeting-table', x: ala.x + 14, y: ala.y + 5, w: 32, h: 4, chairs: true });
-  blockRect(ala.x + 14, ala.y + 5, 32, 4);
-  furniture.push({ type: 'board', x: ala.x + 24, y: ala.y + 1, w: 12, h: 1 });
-  furniture.push({ type: 'shelf', x: ala.x + 1, y: ala.y + 1, w: 4, h: 1 });
-  blockRect(ala.x + 1, ala.y + 1, 4, 1);
-  furniture.push({ type: 'sofa', x: ala.x + 2, y: ala.y + 11, w: 8, h: 1 });
-  blockRect(ala.x + 2, ala.y + 11, 8, 1);
-  furniture.push({ type: 'plant', x: ala.x + ala.w - 2, y: ala.y + 1, w: 1, h: 1 });
-  blockRect(ala.x + ala.w - 2, ala.y + 1, 1, 1);
+  furniture.push({ type: 'meeting-table', x: ala.x + 2, y: ala.y + 3, w: 16, h: 3, chairs: true });
+  blockRect(ala.x + 2, ala.y + 3, 16, 3);
+  furniture.push({ type: 'board', x: ala.x + 6, y: ala.y + 1, w: 8, h: 1 });
   furniture.push({ type: 'plant', x: ala.x + ala.w - 2, y: ala.y + ala.h - 2, w: 1, h: 1 });
   blockRect(ala.x + ala.w - 2, ala.y + ala.h - 2, 1, 1);
+  const livre = ROOMS.find((r) => r.id === 'espaco-livre');
+  furniture.push({ type: 'sofa', x: livre.x + 4, y: livre.y + 4, w: 8, h: 1 });
+  blockRect(livre.x + 4, livre.y + 4, 8, 1);
+  furniture.push({ type: 'hammock', x: livre.x + 20, y: livre.y + 4, w: 7, h: 2 });
+  blockRect(livre.x + 20, livre.y + 4, 7, 2);
+  furniture.push({ type: 'plant', x: livre.x + livre.w - 3, y: livre.y + 2, w: 1, h: 1 });
+  blockRect(livre.x + livre.w - 3, livre.y + 2, 1, 1);
 
   // Plantas no corredor.
   for (const px of [33, 58]) {
@@ -364,6 +399,9 @@ const FURNITURE_CATALOG = {
   tv: { label: 'TV (parede)', icon: '📺', w: 4, h: 1, solid: false, wall: true },
   art: { label: 'Quadro (parede)', icon: '🖼️', w: 3, h: 1, solid: false, wall: true },
   lamp: { label: 'Luminária', icon: '💡', w: 1, h: 1, solid: false },
+  wall: { label: 'Parede/divisória', icon: '🧱', w: 3, h: 1, solid: true },
+  rug: { label: 'Piso/tapete', icon: '🟪', w: 3, h: 3, solid: false },
+  door: { label: 'Porta (passagem)', icon: '🚪', w: 1, h: 1, solid: false },
 };
 const SEAT_VERB = {
   hammock: 'deitar na rede', sofa: 'sentar no sofá', armchair: 'sentar na poltrona',
@@ -375,6 +413,47 @@ const baseFurnitureCount = furniture.length;
 const baseBlocked = blocked.map((row) => [...row]);
 const editor = { on: false, placing: null, rot: 0, selectedId: null, ghost: null, drag: null, handled: false };
 let pendingSeat = null;
+const editorHistory = { undo: [], redo: [] };
+function editorSnapshot() {
+  editorHistory.undo.push(JSON.stringify(customFurniture));
+  if (editorHistory.undo.length > 50) editorHistory.undo.shift();
+  editorHistory.redo.length = 0;
+}
+async function editorUndo() {
+  const prev = editorHistory.undo.pop();
+  if (!prev) { toast('Nada para desfazer.'); return; }
+  editorHistory.redo.push(JSON.stringify(customFurniture));
+  syncCustomFurniture(JSON.parse(prev));
+  editor.selectedId = null;
+  await saveCustomFurniture('Desfeito e salvo.');
+  openFurnitureEditor();
+}
+async function editorRedo() {
+  const next = editorHistory.redo.pop();
+  if (!next) { toast('Nada para refazer.'); return; }
+  editorHistory.undo.push(JSON.stringify(customFurniture));
+  syncCustomFurniture(JSON.parse(next));
+  editor.selectedId = null;
+  await saveCustomFurniture('Refeito e salvo.');
+  openFurnitureEditor();
+}
+async function duplicateSelectedFurniture() {
+  const item = customFurniture.find((f) => f.id === editor.selectedId);
+  if (!item) return;
+  for (const [dx, dy] of [[item.w + 1, 0], [0, item.h + 1], [-item.w - 1, 0], [0, -item.h - 1]]) {
+    const copy = { ...item, x: item.x + dx, y: item.y + dy,
+      id: `movel-${Date.now()}-${Math.random().toString(36).slice(2, 8)}` };
+    if (furniturePlacementValid(copy)) {
+      editorSnapshot();
+      syncCustomFurniture([...customFurniture, copy]);
+      editor.selectedId = copy.id;
+      await saveCustomFurniture('Objeto duplicado e salvo.');
+      openFurnitureEditor();
+      return;
+    }
+  }
+  toast('Sem espaço livre ao lado para duplicar.', 'warn');
+}
 
 function rebuildCollision() {
   for (let y = 0; y < WORLD_H; y++) for (let x = 0; x < WORLD_W; x++) blocked[y][x] = baseBlocked[y][x];
@@ -392,6 +471,10 @@ function syncCustomFurniture(list) {
 }
 async function loadCustomFurniture() {
   const boards = await loadBoards();
+  if (boards && boards.tv) state.tv = boards.tv;
+  if (boards && boards.roomNames) {
+    for (const room of ROOMS) if (boards.roomNames[room.id]) room.name = boards.roomNames[room.id];
+  }
   if (boards && Array.isArray(boards.furniture)
     && JSON.stringify(boards.furniture) !== JSON.stringify(customFurniture)
     && !editor.drag) {
@@ -541,9 +624,21 @@ function openFurnitureEditor() {
     ${selected ? `<p class="notice info">Selecionado: <strong>${esc(FURNITURE_CATALOG[selected.type].label)}</strong> (arraste no mapa para mover)</p>
       <div class="row-actions">
         <button class="btn btn-small" id="furn-rotate" type="button">↻ Girar</button>
+        <button class="btn btn-small" id="furn-duplicate" type="button">⧉ Duplicar</button>
         <button class="btn btn-small btn-danger" id="furn-remove" type="button">Remover</button>
       </div>` : ''}
-    <p class="muted">${customFurniture.length} móvel(is) colocado(s) por você.</p>
+    <div class="row-actions">
+      <button class="btn btn-small" id="furn-undo" type="button">↩ Desfazer</button>
+      <button class="btn btn-small" id="furn-redo" type="button">↪ Refazer</button>
+    </div>
+    <form id="room-rename-form">
+      <label for="room-rename">Renomear a sala onde você está (${esc((currentRoom() || {}).name || 'corredor')})</label>
+      <div class="row-actions">
+        <input id="room-rename" type="text" maxlength="60" placeholder="Nome novo da sala" style="flex:1;min-width:160px">
+        <button class="btn btn-small" type="submit">Renomear</button>
+      </div>
+    </form>
+    <p class="muted">${customFurniture.length} objeto(s) colocado(s) por você. Parede/divisória bloqueia passagem; porta e piso não. Limite honesto: paredes estruturais das salas não se movem — divisórias novas sim, e o mapa editado vale no site para todo mundo que entra.</p>
     <button class="btn btn-block" id="furn-exit" type="button">Sair do modo mobiliar</button>
   `);
   $('#panel-body').querySelectorAll('[data-place]').forEach((btn) => {
@@ -554,6 +649,23 @@ function openFurnitureEditor() {
   });
   const rotateBtn = $('#furn-rotate');
   if (rotateBtn) rotateBtn.addEventListener('click', () => rotateSelectedFurniture());
+  const dupBtn = $('#furn-duplicate');
+  if (dupBtn) dupBtn.addEventListener('click', () => duplicateSelectedFurniture());
+  $('#furn-undo').addEventListener('click', () => editorUndo());
+  $('#furn-redo').addEventListener('click', () => editorRedo());
+  $('#room-rename-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const room = currentRoom();
+    const name = $('#room-rename').value.trim();
+    if (!room) { toast('Entre numa sala para renomear.', 'warn'); return; }
+    if (!name) return;
+    room.name = name;
+    const boards = await loadBoards();
+    const roomNames = { ...((boards && boards.roomNames) || {}), [room.id]: name };
+    const res = await api('/api/boards', { method: 'POST', body: JSON.stringify({ roomNames }) });
+    toast(res.ok ? `Sala renomeada para “${name}” para todo mundo.` : 'Não consegui salvar o nome.', res.ok ? '' : 'warn');
+    openFurnitureEditor();
+  });
   const removeBtn = $('#furn-remove');
   if (removeBtn) removeBtn.addEventListener('click', () => removeSelectedFurniture());
   $('#furn-exit').addEventListener('click', () => { exitFurnitureEditor(); closePanel(); });
@@ -568,6 +680,7 @@ async function rotateSelectedFurniture() {
   if (!item) return;
   const rotated = { ...item, w: item.h, h: item.w, rot: item.rot === 90 ? 0 : 90 };
   if (!furniturePlacementValid(rotated, item.id)) { toast('Não cabe girado aí.', 'warn'); return; }
+  editorSnapshot();
   Object.assign(item, rotated);
   syncCustomFurniture(customFurniture);
   await saveCustomFurniture('Móvel girado e salvo.');
@@ -577,6 +690,7 @@ async function removeSelectedFurniture() {
   const item = customFurniture.find((f) => f.id === editor.selectedId);
   if (!item) return;
   if (kaique.pose) standUp();
+  editorSnapshot();
   syncCustomFurniture(customFurniture.filter((f) => f.id !== item.id));
   editor.selectedId = null;
   await saveCustomFurniture('Móvel removido.');
@@ -620,6 +734,7 @@ function editorPointer(kind, world) {
         ...item, custom: true,
         id: `movel-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       };
+      editorSnapshot();
       syncCustomFurniture([...customFurniture, placed]);
       editor.selectedId = placed.id; editor.placing = null;
       saveCustomFurniture(`${FURNITURE_CATALOG[placed.type].label} colocado e salvo para todo mundo.`);
@@ -629,7 +744,7 @@ function editorPointer(kind, world) {
     const hit = customFurnitureAt(world);
     if (hit) {
       editor.selectedId = hit.id;
-      editor.drag = { id: hit.id, dx: world.x / TILE - hit.x, dy: world.y / TILE - hit.y, fromX: hit.x, fromY: hit.y };
+      editor.drag = { id: hit.id, dx: world.x / TILE - hit.x, dy: world.y / TILE - hit.y, fromX: hit.x, fromY: hit.y, snapshot: JSON.stringify(customFurniture) };
       openFurnitureEditor();
       return true;
     }
@@ -645,6 +760,8 @@ function editorPointer(kind, world) {
         syncCustomFurniture(customFurniture);
         toast('Aí não cabe: móvel voltou para onde estava.', 'warn');
       } else {
+        editorHistory.undo.push(from.snapshot);
+        editorHistory.redo.length = 0;
         syncCustomFurniture(customFurniture);
         saveCustomFurniture('Móvel movido e salvo.');
       }
@@ -740,12 +857,12 @@ function findPath(fromX, fromY, toX, toY) {
 // Ella na cabeceira oeste, 15 de cada lado e 1 na ponta leste.
 function meetingSeats() {
   const ala = ROOMS.find((r) => r.id === 'ala-reuniao');
-  const tx = ala.x + 14;
-  const ty = ala.y + 5;
-  const seats = [{ x: (tx - 1) * TILE + 16, y: (ty + 1) * TILE + 20, head: true }];
-  for (let i = 0; i < 15; i++) seats.push({ x: (tx + 1 + i * 2) * TILE + 16, y: (ty - 1) * TILE + 4 });
-  for (let i = 0; i < 15; i++) seats.push({ x: (tx + 1 + i * 2) * TILE + 16, y: (ty + 4) * TILE + 4 });
-  seats.push({ x: (tx + 32) * TILE + 16, y: (ty + 1) * TILE + 20 });
+  const tx = ala.x + 2;
+  const ty = ala.y + 3;
+  const seats = [{ x: (tx - 1) * TILE + 16, y: (ty + 1) * TILE + 12, head: true }];
+  for (let i = 0; i < 15; i++) seats.push({ x: (tx + i) * TILE + 16, y: (ty - 1) * TILE + 14 });
+  for (let i = 0; i < 15; i++) seats.push({ x: (tx + i) * TILE + 16, y: (ty + 3) * TILE + 4 });
+  seats.push({ x: (tx + 16) * TILE + 16, y: (ty + 1) * TILE + 12 });
   return seats;
 }
 
@@ -958,8 +1075,8 @@ function studioRoom() { return ROOMS.find((r) => r.id === 'estudio-podka'); }
 function podkaSeats() {
   const st = studioRoom();
   return {
-    ella: { x: (st.x + 8) * TILE + 10, y: (st.y + 5) * TILE + 16 },
-    miguel: { x: (st.x + 20) * TILE - 10, y: (st.y + 5) * TILE + 16 },
+    ella: { x: (st.x + 4) * TILE + 10, y: (st.y + 5) * TILE + 16 },
+    miguel: { x: (st.x + 16) * TILE - 10, y: (st.y + 5) * TILE + 16 },
   };
 }
 const miguel = {
@@ -968,8 +1085,8 @@ const miguel = {
   appearance: { shirt: '#111111', hair: '#2a1a12', skin: '#c68863', hairStyle: 'cacheado' },
 };
 function miguelHome() {
-  const dir = roomByDept.Diretoria;
-  return { x: (dir.x + 12) * TILE, y: (dir.y + 4) * TILE + 10 };
+  const mig = ROOMS.find((r) => r.id === 'sala-miguel');
+  return { x: (mig.x + 3) * TILE + 16, y: (mig.y + 4) * TILE + 10 };
 }
 miguel.x = miguelHome().x;
 miguel.y = miguelHome().y;
@@ -1136,8 +1253,9 @@ const restSpots = () => {
     { x: (lazer.x + 6) * TILE, y: (lazer.y + 7) * TILE, label: 'Jogando um pouquinho 🃏' },
     { x: (descanso.x + 7) * TILE, y: (descanso.y + 5) * TILE, label: 'Descomprimindo 🌿' },
     { x: (descanso.x + 14) * TILE, y: (descanso.y + 8) * TILE, label: 'Recarregando no puff ☕' },
-    { x: (verde.x + 7) * TILE, y: (verde.y + 18) * TILE, label: 'Ar fresco na área verde 🌳' },
-    { x: (verde.x + 12) * TILE, y: (verde.y + 29) * TILE, label: 'Descansando no banco 🌳' },
+    { x: (verde.x + 10) * TILE + 16, y: (verde.y + 7) * TILE + 6, label: 'Deitado na rede da área verde 🏖️', pose: 'lie' },
+    { x: (verde.x + 12) * TILE, y: (verde.y + 29) * TILE, label: 'Descansando no banco 🌳', pose: 'sit' },
+    { x: (verde.x + 5) * TILE + 16, y: (verde.y + 35) * TILE, label: 'Piquenique na área verde 🧺', pose: 'sit' },
   ];
 };
 const resting = new Map(); // agentId -> {spot, until}
@@ -1151,6 +1269,7 @@ function syncRestVisuals(dt) {
     const busy = currentTask(agent.id);
     if (busy && resting.has(agent.id)) {
       resting.delete(agent.id);
+      agent.restPose = null;
       sendAgentToWork(agent, busy); // volta correndo pra mesa
     }
   }
@@ -1162,6 +1281,8 @@ function syncRestVisuals(dt) {
   for (const [id, rest] of resting) {
     if (now > rest.until) {
       resting.delete(id);
+      const rested = state.agents.find((a) => a.id === id);
+      if (rested) rested.restPose = null;
       const agent = state.agents.find((a) => a.id === id);
       if (agent && !currentTask(id)) agent.path = findPath(agent.x, agent.y, agent.homeX, agent.homeY);
     }
@@ -1171,6 +1292,7 @@ function syncRestVisuals(dt) {
     const agent = free[Math.floor(Math.random() * free.length)];
     const spot = spots[Math.floor(Math.random() * spots.length)];
     resting.set(agent.id, { spot, until: now + 90_000 });
+    agent.restPose = spot.pose || null;
     agent.path = findPath(agent.x, agent.y, spot.x, spot.y);
   }
 }
@@ -1493,7 +1615,7 @@ function drawWalls(view, signsOnly = false) {
     const w = ctx.measureText(room.name).width + 22 * signScale;
     // A placa da Diretoria fica mais à direita para o cartão da Ella
     // (canto superior esquerdo) não cobrir o rótulo da sala.
-    const signOffset = room.id === 'diretoria' ? 292 : 10;
+    const signOffset = 10;
     const cx = room.x * TILE + signOffset + w / 2;
     ctx.fillStyle = room.id === 'estudio-podka' ? '#7c2d12' : '#0b1e3a';
     ctx.beginPath();
@@ -1752,7 +1874,8 @@ function drawFurnitureItem(f) {
     ctx.fillRect(x + 6, y + 5, w - 12, 19);
     ctx.fillStyle = '#ffffff';
     ctx.font = '800 12px Arial, sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('🎮 DECODE TV', x + w / 2, y + 19);
+    const tvOn = state.tv && state.tv.on;
+    ctx.fillText(tvOn ? `▶ ${(state.tv.title || 'DECODE TV').slice(0, 22)}` : '🎮 DECODE TV', x + w / 2, y + 19);
   } else if (f.type === 'game-table') {
     ctx.fillStyle = '#166534';
     ctx.beginPath(); ctx.roundRect(x + 3, y + 3, w - 6, h - 6, 10); ctx.fill();
@@ -1842,6 +1965,25 @@ function drawFurnitureItem(f) {
     ctx.beginPath();
     ctx.moveTo(x + 8, y + 24); ctx.lineTo(x + 34, y + 11); ctx.lineTo(x + 56, y + 24);
     ctx.closePath(); ctx.fill();
+  } else if (f.type === 'wall') {
+    ctx.fillStyle = '#334155';
+    ctx.beginPath(); ctx.roundRect(x + 1, y + 4, w - 2, h - 6, 4); ctx.fill();
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(x + 1, y + 4, w - 2, 6);
+    ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.lineWidth = 1;
+    for (let i = 1; i < f.w; i++) {
+      ctx.beginPath(); ctx.moveTo(x + i * TILE, y + 5); ctx.lineTo(x + i * TILE, y + h - 3); ctx.stroke();
+    }
+  } else if (f.type === 'rug') {
+    ctx.fillStyle = 'rgba(124,58,237,.45)';
+    ctx.beginPath(); ctx.roundRect(x + 2, y + 2, w - 4, h - 4, 8); ctx.fill();
+    ctx.strokeStyle = 'rgba(167,139,250,.8)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(x + 7, y + 7, w - 14, h - 14, 6); ctx.stroke();
+  } else if (f.type === 'door') {
+    ctx.fillStyle = '#8a5a33';
+    ctx.fillRect(x + 4, y + 2, w - 8, h - 4);
+    ctx.fillStyle = '#f6c177';
+    ctx.beginPath(); ctx.arc(x + w - 10, y + h / 2, 3, 0, Math.PI * 2); ctx.fill();
   } else if (f.type === 'chair') {
     ctx.fillStyle = '#24365c';
     ctx.beginPath(); ctx.roundRect(x + 5, y + 2, w - 10, 12, 5); ctx.fill();
@@ -2400,7 +2542,21 @@ function render() {
       y: agent.y + 18,
       draw: () => {
         const isElla = agent.id === 'ella';
-        const seatedWorking = !agent.moving && deskScreenRect(agent);
+        const restPose = !agent.moving && resting.has(agent.id) ? agent.restPose : null;
+        if (restPose === 'lie') {
+          ctx.save();
+          ctx.translate(agent.x + 30, agent.y - 2);
+          ctx.rotate(-Math.PI / 2 + 0.1);
+          const drewLie = drawCharacter(ctx, 0, -20, agent.id, {
+            dir: 'right', walkPhase: 0, moving: false, height: CHAR_HEIGHT * 0.9,
+          });
+          if (!drewLie) drawPerson(ctx, 0, -20, agent.appearance, { dir: 'right' });
+          ctx.restore();
+          const restBalloon = agentBalloonText(agent);
+          if (restBalloon) drawBalloon(agent.x, agent.y - 58, restBalloon);
+          return;
+        }
+        const seatedWorking = !agent.moving && (deskScreenRect(agent) || restPose === 'sit');
         const drew = drawCharacter(ctx, agent.x, seatedWorking ? agent.y + 14 : agent.y, agent.id, {
           dir: agent.dir, walkPhase: agent.walkPhase, moving: agent.moving,
           height: (isElla ? ELLA_HEIGHT : CHAR_HEIGHT) * (seatedWorking ? 0.78 : 1),
@@ -2649,6 +2805,19 @@ function update(dt) {
   if (keys.has('d') || keys.has('arrowright')) vx += 1;
   if (keys.has('w') || keys.has('arrowup')) vy -= 1;
   if (keys.has('s') || keys.has('arrowdown')) vy += 1;
+  if (isGuest() && (vx || vy)) {
+    const st = studioRoom();
+    const nx = kaique.x + vx * 14; const ny = kaique.y + vy * 14;
+    if (privateRoomAt(nx, ny)?.id === 'estudio-podka'
+      && privateRoomAt(kaique.x, kaique.y)?.id !== 'estudio-podka') {
+      if (!kaique.podkaWarned || Date.now() - kaique.podkaWarned > 6000) {
+        kaique.podkaWarned = Date.now();
+        toast('🎙️ Estúdio Podka: só Ella, Miguel e o Kaique entram.');
+      }
+      vx = 0; vy = 0;
+    }
+    void st;
+  }
   if (((vx || vy) || kaique.path.length) && kaique.pose) standUp();
   if (vx || vy) {
     introFrame = false;
@@ -2683,6 +2852,16 @@ function update(dt) {
     if (arrivedMiguel) miguel.moving = false;
   } else miguel.moving = false;
   for (const agent of state.agents) {
+    if (podkaAccessDenied(agent.id)
+      && privateRoomAt(agent.x, agent.y)?.id === 'estudio-podka'
+      && !agent.podkaEjected) {
+      agent.podkaEjected = true;
+      const st = studioRoom();
+      const door = doorTiles(st)[0];
+      agent.path = findPath(agent.x, agent.y, door.x * TILE + 16, (door.y - 2) * TILE);
+      setLiveBalloon(agent.id, '🎙️ Ops, aqui é só Ella e Miguel!', 7000);
+    }
+    if (privateRoomAt(agent.x, agent.y)?.id !== 'estudio-podka') agent.podkaEjected = false;
     if (agent.path && agent.path.length) {
       const arrived = followPath(agent, dt, 145);
       if (arrived) {
@@ -2805,6 +2984,8 @@ function bindInput() {
     else if (key === 'e' && state.nearAgent) { state.screenAgentId = state.nearAgent.id; openAgentPanel(state.nearAgent.id); }
     else if (key === 'e' && state.nearMiguel) openPodkaPanel();
     if (editor.on && key === 'r') rotateSelectedFurniture();
+    if (editor.on && (e.ctrlKey || e.metaKey) && key === 'z') { e.preventDefault(); editorUndo(); }
+    if (editor.on && (e.ctrlKey || e.metaKey) && key === 'y') { e.preventDefault(); editorRedo(); }
     if (editor.on && (key === 'delete' || key === 'backspace')) removeSelectedFurniture();
     if (key === 'escape') {
       if (editor.placing) { editor.placing = null; openFurnitureEditor(); }
@@ -2925,11 +3106,12 @@ function bindInput() {
       goToSeat(seatHit);
       return;
     }
-    const furnitureHit = furniture.find((f) => ['board', 'meeting-table', 'sofa', 'counter', 'podcast-table', 'podka-sign', 'noar-sign'].includes(f.type)
+    const furnitureHit = furniture.find((f) => ['board', 'meeting-table', 'sofa', 'counter', 'podcast-table', 'podka-sign', 'noar-sign', 'tv'].includes(f.type)
       && world.x >= f.x * TILE && world.x <= (f.x + f.w) * TILE
       && world.y >= f.y * TILE - 14 && world.y <= (f.y + f.h) * TILE);
     if (furnitureHit) {
-      if (['podcast-table', 'podka-sign', 'noar-sign'].includes(furnitureHit.type)) openPodkaPanel();
+      if (furnitureHit.type === 'tv') openTvPanel();
+      else if (['podcast-table', 'podka-sign', 'noar-sign'].includes(furnitureHit.type)) openPodkaPanel();
       else if (furnitureHit.type === 'board') openObjectsPanel('quadro');
       else if (furnitureHit.type === 'meeting-table') {
         if (isGuest()) toast('A mesa de reunião é privada durante a reunião. Use o Chat para falar com quem está presente.');
@@ -3518,6 +3700,69 @@ async function openConnectorsPanel() {
     }));
   });
 }
+/* ===== TV da sala de lazer: conteúdo real, sincronizado =====
+   YouTube embutido, link de vídeo/imagem ou projetar a tela (LiveKit/
+   WebRTC já existente). A fonte fica salva no servidor: quem está na
+   sala abre a TV e vê o mesmo conteúdo. Volume nos controles do player. */
+function youtubeId(url) {
+  const m = String(url || '').match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
+  return m ? m[1] : null;
+}
+async function saveTv(tv) {
+  state.tv = tv;
+  const res = await api('/api/boards', { method: 'POST', body: JSON.stringify({ tv }) });
+  if (!res.ok) toast('Não consegui salvar a TV no servidor.', 'warn');
+  openTvPanel();
+}
+function openTvPanel() {
+  currentPanel = { kind: 'tv' };
+  const tv = state.tv || { on: false };
+  const yt = tv.source === 'youtube' ? youtubeId(tv.url) : null;
+  const player = !tv.on
+    ? '<div class="tv-off">📺 TV desligada — escolha uma fonte abaixo para ligar.</div>'
+    : yt
+      ? `<div class="tv-player"><iframe src="https://www.youtube-nocookie.com/embed/${esc(yt)}?autoplay=1&mute=1" title="TV do Ella Office" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>`
+      : tv.source === 'video'
+        ? `<div class="tv-player"><video controls autoplay muted src="${esc(tv.url)}"></video></div>`
+        : tv.source === 'image'
+          ? `<div class="tv-player"><img src="${esc(tv.url)}" alt="${esc(tv.title || 'Imagem projetada na TV')}"></div>`
+          : '<div class="tv-off">🖥️ Tela projetada ao vivo: quem está perto vê no dock de vídeo da sala (LiveKit/WebRTC). Se ainda não ligou, aperte “Projetar minha tela”.</div>';
+  openPanel('📺 TV da sala de lazer', `
+    ${player}
+    <p class="muted">${tv.on
+      ? `Passando agora: <strong>${esc(tv.title || tv.source)}</strong>${tv.by ? ` · colocado por ${esc(tv.by)}` : ''}. Quem abrir a TV na sala vê o mesmo. Volume e pausa nos controles do player.`
+      : 'Ligue com YouTube, link de vídeo/imagem ou projete sua tela/apresentação para a sala.'}</p>
+    ${isGuest() ? '<p class="muted">Você pode assistir junto. Trocar o canal é só do Kaique.</p>' : `
+    <form id="tv-form">
+      <label for="tv-url">Link do YouTube, vídeo (.mp4) ou imagem</label>
+      <input id="tv-url" type="url" placeholder="https://www.youtube.com/watch?v=…" value="${esc(tv.url || '')}">
+      <label for="tv-title">Nome do que vai passar</label>
+      <input id="tv-title" type="text" maxlength="160" placeholder="Ex.: Show ao vivo, apresentação da Decode…" value="${esc(tv.title || '')}">
+      <div class="row-actions">
+        <button class="btn btn-primary btn-small" type="submit">▶ Ligar / trocar canal</button>
+        <button class="btn btn-small" id="tv-screen" type="button">🖥️ Projetar minha tela</button>
+        ${tv.on ? '<button class="btn btn-small btn-danger" id="tv-off" type="button">Desligar TV</button>' : ''}
+      </div>
+    </form>`}
+  `);
+  if (isGuest()) return;
+  $('#tv-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const url = $('#tv-url').value.trim();
+    const title = $('#tv-title').value.trim();
+    if (!/^https:\/\//.test(url)) { toast('Cole um link https válido do YouTube, vídeo ou imagem.', 'warn'); return; }
+    const source = youtubeId(url) ? 'youtube'
+      : /\.(mp4|webm|mov)(\?|$)/i.test(url) ? 'video' : 'image';
+    saveTv({ on: true, source, url, title: title || 'DECODE TV', by: 'Kaique' });
+  });
+  $('#tv-screen').addEventListener('click', async () => {
+    await saveTv({ on: true, source: 'screen', url: '', title: 'Tela do Kaique ao vivo', by: 'Kaique' });
+    if (typeof toggleMedia === 'function' && !voice.screenStream) toggleMedia('screen');
+    toast('Projetando sua tela: quem está na sala vê no dock de vídeo.');
+  });
+  const off = $('#tv-off');
+  if (off) off.addEventListener('click', () => saveTv({ on: false, source: '', url: '', title: '', by: 'Kaique' }));
+}
 function openAgentPanel(agentId, keepScroll = false) {
   const agent = state.agents.find((a) => a.id === agentId);
   if (!agent) return;
@@ -4029,8 +4274,21 @@ function summonSpot(agent) {
   }
   return findPath(agent.x, agent.y, kaique.x, kaique.y);
 }
+function podkaAccessDenied(agentId) {
+  return agentId !== 'ella' && agentId !== 'miguel';
+}
 function summonAgent(agent, replyOverride) {
   resting.delete(agent.id);
+  agent.restPose = null;
+  if (podkaAccessDenied(agent.id) && privateRoomAt(kaique.x, kaique.y)?.id === 'estudio-podka') {
+    // Kaique está no estúdio: o agente espera na porta, não entra.
+    const st = studioRoom();
+    const door = doorTiles(st)[0];
+    agent.path = findPath(agent.x, agent.y, door.x * TILE + 16, (door.y - 2) * TILE);
+    setLiveBalloon(agent.id, '🎙️ Estúdio Podka é só Ella e Miguel — espero aqui na porta', 9000);
+    toast(`${agent.name.split(' ')[0]} ficou na porta: no Estúdio Podka só Ella e Miguel (e você).`);
+    return { agentId: agent.id, reply: 'Estou na porta do estúdio, Kaique — aí dentro é só você, Ella e Miguel.' };
+  }
   agent.path = summonSpot(agent);
   agent.seatDir = 'left';
   summonedUntil.set(agent.id, Date.now() + 120_000);

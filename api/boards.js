@@ -13,6 +13,8 @@ const FALLBACK = {
   posts: [],
   ideas: [],
   furniture: [],
+  tv: { on: false, source: '', url: '', title: '', by: '', at: null },
+  roomNames: {},
   links: {
     instagram: 'https://www.instagram.com/decode.analytics',
     whatsapp: 'https://wa.me/5511954749920',
@@ -39,7 +41,7 @@ function sanitizeStroke(stroke, author) {
 }
 
 const FURNITURE_TYPES = ['chair', 'armchair', 'sofa', 'hammock', 'puff', 'bench',
-  'table', 'desk', 'shelf', 'plant', 'tv', 'art', 'lamp'];
+  'table', 'desk', 'shelf', 'plant', 'tv', 'art', 'lamp', 'wall', 'rug', 'door'];
 function sanitizeFurniture(list) {
   if (!Array.isArray(list)) return [];
   return list.slice(0, 300).map((f) => {
@@ -110,6 +112,24 @@ function sanitizeBoards(body, current) {
     })).filter((post) => post.title);
   }
   if (Array.isArray(body.furniture)) next.furniture = sanitizeFurniture(body.furniture);
+  if (body.roomNames && typeof body.roomNames === 'object') {
+    next.roomNames = {};
+    for (const [id, name] of Object.entries(body.roomNames).slice(0, 40)) {
+      const clean = cleanString(name, 60);
+      if (/^[a-z0-9-]{2,40}$/.test(id) && clean) next.roomNames[id] = clean;
+    }
+  }
+  if (body.tv && typeof body.tv === 'object') {
+    const url = cleanString(body.tv.url, 500);
+    next.tv = {
+      on: Boolean(body.tv.on),
+      source: ['youtube', 'video', 'image', 'screen'].includes(body.tv.source) ? body.tv.source : '',
+      url: /^https:\/\//.test(url) ? url : '',
+      title: cleanString(body.tv.title, 160),
+      by: cleanString(body.tv.by, 60) || 'Kaique',
+      at: new Date().toISOString(),
+    };
+  }
   if (body.links && typeof body.links === 'object') {
     for (const key of ['instagram', 'whatsapp', 'catalog']) {
       const url = cleanString(body.links[key], 300);

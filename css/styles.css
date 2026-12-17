@@ -859,3 +859,7 @@ html.is-phone .video-dock { width: 112px; top: 74px; }
 .connector-card .tag{margin-left:8px}
 .connector-card label{display:block;margin:8px 0}
 .connector-card select{min-height:40px}
+
+.tv-player{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:14px;overflow:hidden;margin-bottom:12px}
+.tv-player iframe,.tv-player video,.tv-player img{width:100%;height:100%;border:0;object-fit:contain}
+.tv-off{background:#0b1e3a;color:#e2e8f0;border-radius:14px;padding:28px 18px;text-align:center;margin-bottom:12px}
