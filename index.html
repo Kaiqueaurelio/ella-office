@@ -6,7 +6,7 @@
 <title>Ella Office — Escritório de IA da Decode</title>
 <meta name="description" content="Ella Office — escritório virtual open source para equipes de agentes de IA. Instância da Decode Analytics: ande pelo mapa, fale com os agentes e delegue tarefas reais.">
 <link rel="icon" type="image/svg+xml" href="/icon.svg">
-<link rel="stylesheet" href="/css/styles.css?v=20261217g">
+<link rel="stylesheet" href="/css/styles.css?v=20261217h">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0b1e3a">
 <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png">
@@ -197,6 +197,8 @@
       <button id="btn-rooms" class="btn" type="button">Salas</button>
       <button id="btn-invites" class="btn" type="button">Convites</button>
       <button id="btn-objects" class="btn" type="button">Objetos</button>
+      <button id="btn-furniture" class="btn" type="button" title="Colocar móveis no escritório: cadeira, rede, sofá, mesa… fica salvo para todo mundo">🛋️ Mobiliar</button>
+      <button id="btn-connectors" class="btn" type="button" title="Conectar GPT, Muse, Canva, WhatsApp e outras contas para os agentes usarem">🔌 Conectores</button>
       <button id="btn-tilework" class="btn" type="button" hidden title="Abrir a sala de visita Tilework da Decode em outra aba">🧱 Sala Tilework</button>
       <button id="btn-command" class="btn" type="button" title="Falar um comando: a Ella e os agentes respondem por voz e já vão fazer">🎤 Falar</button>
       <button id="btn-voice" class="btn" type="button" aria-pressed="false" title="Voz por proximidade: chegue perto de alguém e fale">🎙️ Voz</button>
@@ -212,11 +214,11 @@
   </footer>
 </div>
 
-<script src="/js/ella-avatar.js?v=20261217g"></script>
-<script src="/js/characters.js?v=20261217g"></script>
+<script src="/js/ella-avatar.js?v=20261217h"></script>
+<script src="/js/characters.js?v=20261217h"></script>
 <script>document.getElementById("kaique-hud-avatar").src = (window.CHAR_AVATARS || {}).kaique || "";</script>
 <script>document.querySelectorAll("[data-ella-avatar]").forEach((img) => { img.src = window.ELLA_AVATAR_DATA_URI; });</script>
-<script type="module" src="/js/app.js?v=20261217g"></script>
+<script type="module" src="/js/app.js?v=20261217h"></script>
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));

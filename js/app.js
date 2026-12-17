@@ -56,12 +56,14 @@ const state = {
   chatUnread: 0,
   followId: null,
   tileworkUrl: null,
+  screenAgentId: null,
 };
 
 const kaique = {
   // Nasce na Sala do Big Boss, ao lado da Diretoria da Ella.
   x: 23 * TILE, y: 11 * TILE, dir: 'down', walkPhase: 0, moving: false, path: [],
   appearance: { shirt: '#0b1e3a', hair: '#1c1c1c', skin: '#c68863', hairStyle: 'curto' },
+  pose: null, poseReturn: null,
 };
 const camera = { x: kaique.x, y: kaique.y, zoom: 1 };
 // Enquadramento inicial híbrido: ao entrar, a câmera mostra a faixa
@@ -341,6 +343,340 @@ function buildMap() {
 }
 buildMap();
 
+/* ===== Móveis interativos + editor de ambiente (estilo Gather) =====
+   Rede deita, cadeira/sofá/poltrona/puff/banco/mesa de reunião senta:
+   pose visível do avatar, dica "E — …", clique anda até lá e senta.
+   O Kaique coloca móveis novos (🛋️ Mobiliar): paleta, clicar posiciona,
+   arrastar move, girar (R), remover (Delete). Fica salvo no servidor
+   (boards.furniture) e aparece para quem entrar, com colisão de verdade.
+   Móvel interativo colocado por ele já nasce funcional. */
+const FURNITURE_CATALOG = {
+  chair: { label: 'Cadeira', icon: '🪑', w: 1, h: 1, solid: true, seat: 'sit', verb: 'sentar na cadeira' },
+  armchair: { label: 'Poltrona', icon: '🛋️', w: 2, h: 1, solid: true, seat: 'sit', verb: 'sentar na poltrona' },
+  sofa: { label: 'Sofá', icon: '🛋️', w: 3, h: 1, solid: true, seat: 'sit', verb: 'sentar no sofá' },
+  hammock: { label: 'Rede', icon: '🏖️', w: 5, h: 2, solid: true, seat: 'lie', verb: 'deitar na rede' },
+  puff: { label: 'Puff', icon: '🟣', w: 2, h: 1, solid: true, seat: 'sit', verb: 'sentar no puff' },
+  bench: { label: 'Banco', icon: '🪵', w: 4, h: 1, solid: true, seat: 'sit', verb: 'sentar no banco' },
+  table: { label: 'Mesa', icon: '🍽️', w: 3, h: 2, solid: true },
+  desk: { label: 'Mesa de trabalho', icon: '💻', w: 2, h: 1, solid: true },
+  shelf: { label: 'Estante', icon: '📚', w: 3, h: 1, solid: true },
+  plant: { label: 'Planta', icon: '🪴', w: 1, h: 1, solid: true },
+  tv: { label: 'TV (parede)', icon: '📺', w: 4, h: 1, solid: false, wall: true },
+  art: { label: 'Quadro (parede)', icon: '🖼️', w: 3, h: 1, solid: false, wall: true },
+  lamp: { label: 'Luminária', icon: '💡', w: 1, h: 1, solid: false },
+};
+const SEAT_VERB = {
+  hammock: 'deitar na rede', sofa: 'sentar no sofá', armchair: 'sentar na poltrona',
+  chair: 'sentar na cadeira', puff: 'sentar no puff', bench: 'sentar no banco',
+  'meeting-table': 'sentar na mesa de reunião',
+};
+let customFurniture = [];
+const baseFurnitureCount = furniture.length;
+const baseBlocked = blocked.map((row) => [...row]);
+const editor = { on: false, placing: null, rot: 0, selectedId: null, ghost: null, drag: null, handled: false };
+let pendingSeat = null;
+
+function rebuildCollision() {
+  for (let y = 0; y < WORLD_H; y++) for (let x = 0; x < WORLD_W; x++) blocked[y][x] = baseBlocked[y][x];
+  for (const f of customFurniture) {
+    if (FURNITURE_CATALOG[f.type]?.solid) blockRect(f.x, f.y, f.w, f.h);
+  }
+}
+function syncCustomFurniture(list) {
+  customFurniture = (Array.isArray(list) ? list : [])
+    .filter((f) => f && FURNITURE_CATALOG[f.type])
+    .map((f) => ({ ...f, custom: true }));
+  furniture.length = baseFurnitureCount;
+  furniture.push(...customFurniture);
+  rebuildCollision();
+}
+async function loadCustomFurniture() {
+  const boards = await loadBoards();
+  if (boards && Array.isArray(boards.furniture)
+    && JSON.stringify(boards.furniture) !== JSON.stringify(customFurniture)
+    && !editor.drag) {
+    syncCustomFurniture(boards.furniture);
+  }
+}
+async function saveCustomFurniture(message) {
+  const res = await api('/api/boards', {
+    method: 'POST', body: JSON.stringify({ furniture: customFurniture }),
+  });
+  if (!res.ok) toast('Não consegui salvar o móvel no servidor. Tente de novo.', 'warn');
+  else if (res.data.configPending) toast('Móvel salvo só na memória do servidor: pode cair num redeploy.', 'warn');
+  else if (message) toast(message);
+  return res.ok;
+}
+function rectsOverlap(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+function furniturePlacementValid(item, ignoreId = null) {
+  if (item.x < 1 || item.y < 1 || item.x + item.w > WORLD_W - 1 || item.y + item.h > WORLD_H - 1) return false;
+  const spec = FURNITURE_CATALOG[item.type];
+  for (const f of furniture) {
+    if (ignoreId && f.id === ignoreId) continue;
+    if (rectsOverlap(item, f)) return false;
+  }
+  if (!spec.wall) {
+    for (let ty = item.y; ty < item.y + item.h; ty++) {
+      for (let tx = item.x; tx < item.x + item.w; tx++) {
+        if (baseBlocked[ty][tx]) return false;
+      }
+    }
+  }
+  return true;
+}
+
+/* Lugares de sentar/deitar derivados dos móveis reais do mapa. */
+function seatSpots() {
+  const spots = [];
+  for (const f of furniture) {
+    const verb = SEAT_VERB[f.type];
+    if (!verb) continue;
+    if (f.type === 'hammock') {
+      spots.push({
+        x: (f.x + f.w / 2) * TILE, y: (f.y + f.h / 2) * TILE + 6,
+        kind: 'lie', verb, furniture: f,
+      });
+    } else if (f.type === 'meeting-table') {
+      if (f.chairs) {
+        for (const s of meetingSeats()) spots.push({ x: s.x, y: s.y, kind: 'sit', verb, furniture: f });
+      } else {
+        for (let i = 0; i < f.w; i += 2) {
+          spots.push({ x: (f.x + i) * TILE + 16, y: (f.y - 1) * TILE + 20, kind: 'sit', verb, furniture: f });
+          spots.push({ x: (f.x + i) * TILE + 16, y: (f.y + f.h) * TILE + 4, kind: 'sit', verb, furniture: f });
+        }
+      }
+    } else {
+      const alongX = f.w >= f.h;
+      const count = alongX ? f.w : f.h;
+      for (let i = 0; i < count; i++) {
+        spots.push({
+          x: (f.x + (alongX ? i : 0)) * TILE + TILE / 2,
+          y: (f.y + (alongX ? 0 : i)) * TILE + TILE / 2 + 4,
+          kind: 'sit', verb, furniture: f,
+        });
+      }
+    }
+  }
+  return spots;
+}
+function nearestSeat(maxDist = 78) {
+  let best = null; let bestDist = maxDist;
+  for (const seat of seatSpots()) {
+    const d = Math.hypot(seat.x - kaique.x, seat.y - kaique.y);
+    if (d < bestDist) { bestDist = d; best = seat; }
+  }
+  return best;
+}
+function takeSeat(seat) {
+  if (!seat) return;
+  kaique.pose = { kind: seat.kind, x: seat.x, y: seat.y, verb: seat.verb };
+  kaique.poseReturn = { x: kaique.x, y: kaique.y };
+  kaique.x = seat.x; kaique.y = seat.y;
+  kaique.path = []; kaique.moving = false; pendingSeat = null;
+  introFrame = false; cameraManual = false;
+  toast(seat.kind === 'lie'
+    ? '🏖️ Deitado na rede. E, setas ou clique para levantar.'
+    : '🪑 Sentado. E, setas ou clique para levantar.');
+  heartbeat();
+}
+function standUp() {
+  if (!kaique.pose) return;
+  const back = kaique.poseReturn;
+  kaique.pose = null; kaique.poseReturn = null; pendingSeat = null;
+  if (back && canStandAt(back.x, back.y)) { kaique.x = back.x; kaique.y = back.y; }
+  else {
+    // Acha um tile livre ao redor para levantar sem ficar preso no móvel.
+    outer: for (let r = 1; r <= 3; r++) {
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+        const px = kaique.x + dx * TILE; const py = kaique.y + dy * TILE;
+        if (canStandAt(px, py)) { kaique.x = px; kaique.y = py; break outer; }
+      }
+    }
+  }
+  heartbeat();
+}
+function goToSeat(seat) {
+  if (!seat) return;
+  if (Math.hypot(seat.x - kaique.x, seat.y - kaique.y) < 96) { takeSeat(seat); return; }
+  // Anda até um tile livre encostado no móvel e senta ao chegar.
+  const f = seat.furniture;
+  const candidates = [];
+  for (let ty = f.y - 1; ty <= f.y + f.h; ty++) {
+    for (let tx = f.x - 1; tx <= f.x + f.w; tx++) {
+      if (tx >= f.x && tx < f.x + f.w && ty >= f.y && ty < f.y + f.h) continue;
+      candidates.push({ x: tx * TILE + 16, y: ty * TILE + 4 });
+    }
+  }
+  candidates.sort((a, b) => Math.hypot(a.x - seat.x, a.y - seat.y) - Math.hypot(b.x - seat.x, b.y - seat.y));
+  for (const c of candidates.slice(0, 8)) {
+    const path = findPath(kaique.x, kaique.y, c.x, c.y);
+    if (path.length) {
+      introFrame = false; cameraManual = false;
+      kaique.path = path; pendingSeat = seat;
+      state.pendingOpenAgentId = null;
+      return;
+    }
+  }
+  takeSeat(seat);
+}
+
+/* Editor: paleta + colocar/arrastar/girar/remover. */
+function openFurnitureEditor() {
+  if (isGuest()) { toast('Mobiliar o escritório é só do Kaique.'); return; }
+  editor.on = true;
+  currentPanel = { kind: 'furniture' };
+  const selected = customFurniture.find((f) => f.id === editor.selectedId);
+  openPanel('🛋️ Mobiliar o escritório', `
+    <p class="muted">Escolha um móvel e <strong>clique no mapa</strong> para colocar (verde = cabe, vermelho = não cabe).
+    Clique num móvel seu para selecionar e <strong>arraste</strong> para mover. <strong>R</strong> gira, <strong>Delete</strong> remove.
+    Fica salvo no servidor e aparece para quem entrar. Cadeira, rede e sofá colocados já funcionam para sentar/deitar.</p>
+    <div class="furniture-palette">
+      ${Object.entries(FURNITURE_CATALOG).map(([type, spec]) => `
+        <button class="btn btn-small ${editor.placing === type ? 'btn-primary' : ''}" data-place="${type}" type="button">
+          ${spec.icon} ${spec.label}</button>`).join('')}
+    </div>
+    ${editor.placing ? `<p class="notice info">Colocando: <strong>${esc(FURNITURE_CATALOG[editor.placing].label)}</strong> — clique no mapa. R gira, Esc cancela.</p>` : ''}
+    ${selected ? `<p class="notice info">Selecionado: <strong>${esc(FURNITURE_CATALOG[selected.type].label)}</strong> (arraste no mapa para mover)</p>
+      <div class="row-actions">
+        <button class="btn btn-small" id="furn-rotate" type="button">↻ Girar</button>
+        <button class="btn btn-small btn-danger" id="furn-remove" type="button">Remover</button>
+      </div>` : ''}
+    <p class="muted">${customFurniture.length} móvel(is) colocado(s) por você.</p>
+    <button class="btn btn-block" id="furn-exit" type="button">Sair do modo mobiliar</button>
+  `);
+  $('#panel-body').querySelectorAll('[data-place]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      editor.placing = btn.dataset.place; editor.selectedId = null; editor.rot = 0;
+      openFurnitureEditor();
+    });
+  });
+  const rotateBtn = $('#furn-rotate');
+  if (rotateBtn) rotateBtn.addEventListener('click', () => rotateSelectedFurniture());
+  const removeBtn = $('#furn-remove');
+  if (removeBtn) removeBtn.addEventListener('click', () => removeSelectedFurniture());
+  $('#furn-exit').addEventListener('click', () => { exitFurnitureEditor(); closePanel(); });
+}
+function exitFurnitureEditor() {
+  editor.on = false; editor.placing = null; editor.selectedId = null;
+  editor.ghost = null; editor.drag = null;
+}
+async function rotateSelectedFurniture() {
+  if (editor.placing) { editor.rot = editor.rot === 90 ? 0 : 90; return; }
+  const item = customFurniture.find((f) => f.id === editor.selectedId);
+  if (!item) return;
+  const rotated = { ...item, w: item.h, h: item.w, rot: item.rot === 90 ? 0 : 90 };
+  if (!furniturePlacementValid(rotated, item.id)) { toast('Não cabe girado aí.', 'warn'); return; }
+  Object.assign(item, rotated);
+  syncCustomFurniture(customFurniture);
+  await saveCustomFurniture('Móvel girado e salvo.');
+  openFurnitureEditor();
+}
+async function removeSelectedFurniture() {
+  const item = customFurniture.find((f) => f.id === editor.selectedId);
+  if (!item) return;
+  if (kaique.pose) standUp();
+  syncCustomFurniture(customFurniture.filter((f) => f.id !== item.id));
+  editor.selectedId = null;
+  await saveCustomFurniture('Móvel removido.');
+  openFurnitureEditor();
+}
+function editorGhostItem(world) {
+  if (!editor.placing) return null;
+  const spec = FURNITURE_CATALOG[editor.placing];
+  const w = editor.rot === 90 ? spec.h : spec.w;
+  const h = editor.rot === 90 ? spec.w : spec.h;
+  return {
+    type: editor.placing, rot: editor.rot, w, h,
+    x: Math.round(world.x / TILE - w / 2), y: Math.round(world.y / TILE - h / 2),
+  };
+}
+function customFurnitureAt(world) {
+  return [...customFurniture].reverse().find((f) => world.x >= f.x * TILE
+    && world.x <= (f.x + f.w) * TILE && world.y >= f.y * TILE - 10
+    && world.y <= (f.y + f.h) * TILE) || null;
+}
+/* Retorna true quando o editor consumiu o evento do canvas. */
+function editorPointer(kind, world) {
+  if (!editor.on || viewMode === '3d') return false;
+  if (kind === 'move') {
+    editor.ghost = editorGhostItem(world);
+    if (editor.drag) {
+      const item = customFurniture.find((f) => f.id === editor.drag.id);
+      if (item) {
+        item.x = Math.round(world.x / TILE - editor.drag.dx);
+        item.y = Math.round(world.y / TILE - editor.drag.dy);
+        syncCustomFurniture(customFurniture);
+      }
+    }
+    return Boolean(editor.placing || editor.drag);
+  }
+  if (kind === 'down') {
+    if (editor.placing) {
+      const item = editorGhostItem(world);
+      if (!furniturePlacementValid(item)) { toast('Aí não cabe: parede ou outro móvel no caminho.', 'warn'); return true; }
+      const placed = {
+        ...item, custom: true,
+        id: `movel-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      };
+      syncCustomFurniture([...customFurniture, placed]);
+      editor.selectedId = placed.id; editor.placing = null;
+      saveCustomFurniture(`${FURNITURE_CATALOG[placed.type].label} colocado e salvo para todo mundo.`);
+      openFurnitureEditor();
+      return true;
+    }
+    const hit = customFurnitureAt(world);
+    if (hit) {
+      editor.selectedId = hit.id;
+      editor.drag = { id: hit.id, dx: world.x / TILE - hit.x, dy: world.y / TILE - hit.y, fromX: hit.x, fromY: hit.y };
+      openFurnitureEditor();
+      return true;
+    }
+    return false;
+  }
+  if (kind === 'up' && editor.drag) {
+    const item = customFurniture.find((f) => f.id === editor.drag.id);
+    const from = editor.drag;
+    editor.drag = null;
+    if (item && (item.x !== from.fromX || item.y !== from.fromY)) {
+      if (!furniturePlacementValid(item, item.id)) {
+        item.x = from.fromX; item.y = from.fromY;
+        syncCustomFurniture(customFurniture);
+        toast('Aí não cabe: móvel voltou para onde estava.', 'warn');
+      } else {
+        syncCustomFurniture(customFurniture);
+        saveCustomFurniture('Móvel movido e salvo.');
+      }
+    }
+    return true;
+  }
+  return false;
+}
+function drawEditorOverlay() {
+  if (!editor.on) return;
+  const selected = customFurniture.find((f) => f.id === editor.selectedId);
+  if (selected) {
+    ctx.save();
+    ctx.strokeStyle = '#22d3ee'; ctx.lineWidth = 2.5; ctx.setLineDash([6, 4]);
+    ctx.strokeRect(selected.x * TILE - 3, selected.y * TILE - 3,
+      selected.w * TILE + 6, selected.h * TILE + 6);
+    ctx.restore();
+  }
+  if (editor.ghost && editor.placing) {
+    const g = editor.ghost;
+    const valid = furniturePlacementValid(g);
+    ctx.save();
+    ctx.globalAlpha = 0.75;
+    drawFurnitureItem({ ...g, ghost: true });
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = valid ? '#22c55e' : '#ef4444'; ctx.lineWidth = 3;
+    ctx.strokeRect(g.x * TILE, g.y * TILE, g.w * TILE, g.h * TILE);
+    ctx.restore();
+  }
+}
+
+
 function isBlockedTile(tx, ty) {
   if (tx < 0 || ty < 0 || tx >= WORLD_W || ty >= WORLD_H) return true;
   return blocked[ty][tx];
@@ -587,7 +923,9 @@ function openLivePanel(agentId = '') {
           <button class="btn btn-small" data-live-agent="${esc(agent.id)}" type="button">Abrir agente</button>
         </div>
       </article>`).join('')
-      : '<p class="muted">Sem atividade registrada agora.</p>'}
+      : (agentId && state.agents.find((a) => a.id === agentId)
+        ? agentScreenHtml(state.agents.find((a) => a.id === agentId))
+        : '<p class="muted">Sem atividade registrada agora.</p>')}
     <h3>Últimas ações reais da equipe</h3>
     ${recent.length ? `<ol class="live-timeline">${recent.map((entry) => `
       <li>
@@ -727,8 +1065,8 @@ function syncWorkVisuals(prevTasks, initial = false) {
     if (initial) {
       if (task.status === 'em_andamento' || task.status === 'aguardando_aprovacao') {
         if (agent && !(agent.id === 'ella' && recordingTask())) {
-          const spot = workStation(agent, task);
-          agent.x = spot.x; agent.y = spot.y;
+          // Nada de teleporte: o bonequinho anda até a mesa dele.
+          sendAgentToWork(agent, task);
         }
         if (task.status === 'em_andamento') queueEllaRound(task.agentId, task.title);
       }
@@ -851,8 +1189,12 @@ function agentBalloonText(agent) {
   if ((summonedUntil.get(agent.id) || 0) > Date.now() && !agent.path.length) return 'Cheguei, Kaique! 👋';
   if (resting.has(agent.id) && !currentTask(agent.id)) return resting.get(agent.id).spot.label;
   const task = currentTask(agent.id);
+  if (agent.moving && (summonedUntil.get(agent.id) || 0) > Date.now()) return 'Tô indo até você, Kaique! 🚶';
   if (!task) return null;
+  if (agent.moving) return `Indo pra mesa: ${task.title} 🚶`;
   const step = taskCurrentStep(task);
+  const lastEntry = [...taskHistory(task)].reverse()[0];
+  if (lastEntry && lastEntry.kind === 'bloqueio') return `⛔ Bloqueado: ${lastEntry.note || task.title}`;
   if (task.status === 'em_andamento') return step ? `▶ ${step}` : `Fazendo: ${task.title} (sem etapa registrada)`;
   if (task.status === 'aguardando_aprovacao') return step ? `⏳ ${step}` : `Aguardando aprovação: ${task.title}`;
   if (task.status === 'a_fazer') return step ? `▶ ${step}` : `Na fila: ${task.title}`;
@@ -883,8 +1225,11 @@ function agentAtDesk(agent, task) {
   return Math.hypot(agent.x - spot.x, agent.y - spot.y) < 42;
 }
 function deskScreenRect(agent) {
+  if (isGuest()) return null;
   const task = deskDisplayTask(agent.id);
-  if (!task || isGuest() || !agentAtDesk(agent, task)) return null;
+  const selected = state.screenAgentId === agent.id || state.panelAgentId === agent.id;
+  if (!task && !selected) return null;
+  if (task && !selected && !agentAtDesk(agent, task)) return null;
   const w = 116; const h = 78;
   const cx = agent.deskX ?? agent.homeX;
   // Ao lado e acima da mesa: não cobre a cabeça nem o nome do agente.
@@ -911,8 +1256,8 @@ function drawDeskScreens() {
     const rect = deskScreenRect(agent);
     if (!rect) continue;
     const { task } = rect;
-    const step = taskCurrentStep(task);
-    const statusInfo = {
+    const step = task ? taskCurrentStep(task) : '';
+    const statusInfo = !task ? ['🟢 LIVRE', '#22c55e'] : {
       a_fazer: ['NA FILA', '#f59e0b'],
       em_andamento: ['● TRABALHANDO', '#22c55e'],
       aguardando_aprovacao: ['⏳ AGUARDANDO APROVAÇÃO', '#f59e0b'],
@@ -943,28 +1288,34 @@ function drawDeskScreens() {
     ctx.fillStyle = '#e2e8f0';
     ctx.font = '700 8.5px Arial, sans-serif';
     let ly = rect.y + 24;
-    for (const line of wrapCanvasText(task.title, maxW, 2)) {
+    for (const line of wrapCanvasText(task ? task.title : 'Sem tarefa agora', maxW, 2)) {
       ctx.fillText(line, tx, ly); ly += 10;
     }
     ctx.font = '400 8px Arial, sans-serif';
     ctx.fillStyle = step ? '#7dd7f0' : '#fbbf24';
-    const stepText = task.status === 'concluida' && task.result
-      ? task.result
-      : (step || 'aguardando registro…');
+    const lastDone = !task ? state.tasks
+      .filter((t) => t.agentId === agent.id && t.status === 'concluida')
+      .sort((a, b) => String(b.stepUpdatedAt || b.updatedAt)
+        .localeCompare(String(a.stepUpdatedAt || a.updatedAt)))[0] : null;
+    const stepText = !task
+      ? (lastDone ? `Última entrega: ${lastDone.title}` : 'Livre — nenhuma atividade registrada')
+      : (task.status === 'concluida' && task.result
+        ? task.result
+        : (step || 'aguardando registro…'));
     for (const line of wrapCanvasText(stepText, maxW, 2)) {
       if (ly > rect.y + rect.h - 16) break;
       ctx.fillText(line, tx, ly); ly += 9.5;
     }
     // Última ação real registrada (histórico), quando houver.
-    const last = [...taskHistory(task)].reverse()
-      .find((entry) => entry.note && entry.note !== step);
+    const last = task ? [...taskHistory(task)].reverse()
+      .find((entry) => entry.note && entry.note !== step) : null;
     ctx.font = '400 7px Arial, sans-serif';
     ctx.fillStyle = '#94a3b8';
     if (last && ly <= rect.y + rect.h - 8) {
       const when = formatLiveTime(last.at);
       const line = wrapCanvasText(`${when ? `${when} · ` : ''}${last.note}`, maxW, 1)[0] || '';
       ctx.fillText(line, tx, rect.y + rect.h - 7);
-    } else if (task.resultUrl || task.audioUrl) {
+    } else if (task && (task.resultUrl || task.audioUrl)) {
       ctx.fillStyle = '#22d3ee';
       ctx.fillText('🔗 resultado/prova no Ao vivo', tx, rect.y + rect.h - 7);
     }
@@ -1491,6 +1842,28 @@ function drawFurnitureItem(f) {
     ctx.beginPath();
     ctx.moveTo(x + 8, y + 24); ctx.lineTo(x + 34, y + 11); ctx.lineTo(x + 56, y + 24);
     ctx.closePath(); ctx.fill();
+  } else if (f.type === 'chair') {
+    ctx.fillStyle = '#24365c';
+    ctx.beginPath(); ctx.roundRect(x + 5, y + 2, w - 10, 12, 5); ctx.fill();
+    ctx.fillStyle = '#31497a';
+    ctx.beginPath(); ctx.roundRect(x + 4, y + 13, w - 8, 13, 5); ctx.fill();
+    ctx.fillStyle = '#17233b';
+    ctx.fillRect(x + 7, y + 26, 4, 6); ctx.fillRect(x + w - 11, y + 26, 4, 6);
+  } else if (f.type === 'armchair') {
+    ctx.fillStyle = '#5b4370';
+    ctx.beginPath(); ctx.roundRect(x + 3, y + 3, w - 6, h - 5, 9); ctx.fill();
+    ctx.fillStyle = '#7c5c96';
+    ctx.beginPath(); ctx.roundRect(x + 12, y + 8, w - 24, h - 15, 7); ctx.fill();
+    ctx.fillStyle = '#4c3560';
+    ctx.beginPath(); ctx.roundRect(x + 2, y + 9, 11, h - 13, 5); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(x + w - 13, y + 9, 11, h - 13, 5); ctx.fill();
+  } else if (f.type === 'table') {
+    ctx.fillStyle = '#8a5a33';
+    ctx.beginPath(); ctx.roundRect(x + 3, y + 3, w - 6, h - 6, 9); ctx.fill();
+    ctx.fillStyle = '#a06a3c';
+    ctx.beginPath(); ctx.roundRect(x + 10, y + 10, w - 20, h - 20, 7); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, 8, 0, Math.PI * 2); ctx.fill();
   } else if (f.type === 'fridge') {
     ctx.fillStyle = '#dfe6f0';
     ctx.beginPath(); ctx.roundRect(x + 4, y + 1, w - 8, h - 2, 5); ctx.fill();
@@ -1750,6 +2123,9 @@ const ISO_FURNITURE = {
   tv: { z: 46, top: '#17233b', left: '#0b1e3a', right: '#12294d' },
   acoustic: { z: 44, top: '#5b4370', left: '#3b2a4d', right: '#4b3566' },
   coffee: { z: 32, top: '#6e4525', left: '#4a2d16', right: '#5c3a1f' },
+  chair: { z: 22, top: '#31497a', left: '#24365c', right: '#2b4066' },
+  armchair: { z: 24, top: '#7c5c96', left: '#5b4370', right: '#6a4f82' },
+  table: { z: 24, top: '#a06a3c', left: '#7c4f27', right: '#8a5a33' },
 };
 
 function isoPlate(x, y, name, status) {
@@ -2024,9 +2400,10 @@ function render() {
       y: agent.y + 18,
       draw: () => {
         const isElla = agent.id === 'ella';
-        const drew = drawCharacter(ctx, agent.x, agent.y, agent.id, {
+        const seatedWorking = !agent.moving && deskScreenRect(agent);
+        const drew = drawCharacter(ctx, agent.x, seatedWorking ? agent.y + 14 : agent.y, agent.id, {
           dir: agent.dir, walkPhase: agent.walkPhase, moving: agent.moving,
-          height: isElla ? ELLA_HEIGHT : CHAR_HEIGHT,
+          height: (isElla ? ELLA_HEIGHT : CHAR_HEIGHT) * (seatedWorking ? 0.78 : 1),
         });
         if (!drew) {
           drawPerson(ctx, agent.x, agent.y, agent.appearance, {
@@ -2093,9 +2470,18 @@ function render() {
     drawables.push({
       y: person.y + 18,
       draw: () => {
-        drawPerson(ctx, person.x, person.y, person.appearance || {}, {
-          dir: person.dir, moving: person.moving, walkPhase: performance.now() / 90,
-        });
+        if (person.pose === 'lie') {
+          ctx.save();
+          ctx.translate(person.x + 30, person.y - 2);
+          ctx.rotate(-Math.PI / 2 + 0.1);
+          drawPerson(ctx, 0, -20, person.appearance || {}, { dir: 'right' });
+          ctx.restore();
+        } else {
+          drawPerson(ctx, person.x, person.pose === 'sit' ? person.y + 14 : person.y,
+            person.appearance || {}, {
+              dir: person.dir, moving: person.moving, walkPhase: performance.now() / 90,
+            });
+        }
         if (isPersonSpeaking(person.id)) {
           ctx.save();
           ctx.strokeStyle = '#2e9e5b'; ctx.lineWidth = 3;
@@ -2115,6 +2501,34 @@ function render() {
   drawables.push({
     y: kaique.y + 18,
     draw: () => {
+      if (kaique.pose && kaique.pose.kind === 'lie') {
+        // Deitado na rede: personagem girado, corpo ao longo da rede.
+        ctx.save();
+        ctx.translate(kaique.pose.x + 34, kaique.pose.y - 2);
+        ctx.rotate(-Math.PI / 2 + 0.1);
+        const drewLie = !isGuest() && drawCharacter(ctx, 0, -20, 'kaique', {
+          dir: 'right', walkPhase: 0, moving: false, height: KAIQUE_HEIGHT * 0.92,
+        });
+        if (!drewLie) drawPerson(ctx, 0, -20, kaique.appearance, { dir: 'right' });
+        ctx.restore();
+        drawBalloon(kaique.pose.x, kaique.pose.y - 58, '🏖️ Descansando na rede');
+        return;
+      }
+      if (kaique.pose && kaique.pose.kind === 'sit') {
+        // Sentado: corpo mais baixo sobre o assento, pernas pra frente.
+        const drewSit = !isGuest() && drawCharacter(ctx, kaique.x, kaique.y + 16, 'kaique', {
+          dir: 'down', walkPhase: 0, moving: false, height: KAIQUE_HEIGHT * 0.74,
+        });
+        if (!drewSit) drawPerson(ctx, kaique.x, kaique.y + 16, kaique.appearance, { dir: 'down' });
+        ctx.save();
+        ctx.strokeStyle = '#24365c'; ctx.lineWidth = 7; ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(kaique.x - 8, kaique.y + 30); ctx.lineTo(kaique.x - 9, kaique.y + 46);
+        ctx.moveTo(kaique.x + 8, kaique.y + 30); ctx.lineTo(kaique.x + 9, kaique.y + 46);
+        ctx.stroke();
+        ctx.restore();
+        return;
+      }
       const drewKaique = !isGuest() && drawCharacter(ctx, kaique.x, kaique.y, 'kaique', {
         dir: kaique.dir, walkPhase: kaique.walkPhase, moving: kaique.moving, height: KAIQUE_HEIGHT,
       });
@@ -2145,8 +2559,11 @@ function render() {
     if (person.id === state.myId) continue;
     drawNamePlate(person.x, person.y - 52, person.name, null, false);
   }
-  drawNamePlate(kaique.x, kaique.y + 20 - charBob(kaique, kaique.x) - KAIQUE_HEIGHT - 24,
+  drawNamePlate(kaique.x, kaique.pose
+    ? kaique.y - (kaique.pose.kind === 'lie' ? 92 : KAIQUE_HEIGHT * 0.74 + 6)
+    : kaique.y + 20 - charBob(kaique, kaique.x) - KAIQUE_HEIGHT - 24,
     isGuest() ? (state.guestName || 'Convidado') : 'Kaique', null, true);
+  drawEditorOverlay();
   drawMinimap(view);
 }
 
@@ -2232,6 +2649,7 @@ function update(dt) {
   if (keys.has('d') || keys.has('arrowright')) vx += 1;
   if (keys.has('w') || keys.has('arrowup')) vy -= 1;
   if (keys.has('s') || keys.has('arrowdown')) vy += 1;
+  if (((vx || vy) || kaique.path.length) && kaique.pose) standUp();
   if (vx || vy) {
     introFrame = false;
     cameraManual = false;
@@ -2248,6 +2666,7 @@ function update(dt) {
     kaique.walkPhase += dt * 11;
   } else if (kaique.path.length) {
     const arrived = followPath(kaique, dt, 200);
+    if (arrived && pendingSeat) takeSeat(pendingSeat);
     if (arrived && state.pendingOpenAgentId) {
       const agent = state.agents.find((a) => a.id === state.pendingOpenAgentId);
       state.pendingOpenAgentId = null;
@@ -2308,9 +2727,18 @@ function update(dt) {
   }
   state.nearAgent = nearest;
   state.nearMiguel = !nearest && Math.hypot(miguel.x - kaique.x, miguel.y - kaique.y) < 72;
+  state.nearSeat = kaique.pose ? null : nearestSeat();
   updatePrivateBanner();
-  $('#prompt').hidden = viewMode === '3d' || (!nearest && !state.nearMiguel) || !$('#panel').hidden;
-  if (nearest) {
+  $('#prompt').hidden = viewMode === '3d' || editor.on
+    || (!nearest && !state.nearMiguel && !state.nearSeat && !kaique.pose)
+    || (!$('#panel').hidden && !kaique.pose && !state.nearSeat);
+  if (kaique.pose) {
+    $('#prompt').innerHTML = kaique.pose.kind === 'lie'
+      ? '🏖️ Deitado na rede — <strong>E</strong>, setas ou clique para levantar'
+      : '🪑 Sentado — <strong>E</strong>, setas ou clique para levantar';
+  } else if (state.nearSeat) {
+    $('#prompt').innerHTML = `Pressione <strong>E</strong> ou toque para <strong>${esc(state.nearSeat.verb)}</strong>`;
+  } else if (nearest) {
     $('#prompt').innerHTML = `Pressione <strong>E</strong> ou toque para falar com <strong>${esc(nearest.name.split(' ')[0])}</strong>`;
   } else if (state.nearMiguel) {
     $('#prompt').innerHTML = 'Pressione <strong>E</strong> ou toque para abrir o <strong>Estúdio Podka</strong> com o Miguel';
@@ -2372,9 +2800,17 @@ function bindInput() {
     const key = e.key.toLowerCase();
     if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key)) e.preventDefault();
     keys.add(key);
-    if (key === 'e' && state.nearAgent) openAgentPanel(state.nearAgent.id);
+    if (key === 'e' && kaique.pose) standUp();
+    else if (key === 'e' && state.nearSeat && !editor.on) takeSeat(state.nearSeat);
+    else if (key === 'e' && state.nearAgent) { state.screenAgentId = state.nearAgent.id; openAgentPanel(state.nearAgent.id); }
     else if (key === 'e' && state.nearMiguel) openPodkaPanel();
-    if (key === 'escape') closePanel();
+    if (editor.on && key === 'r') rotateSelectedFurniture();
+    if (editor.on && (key === 'delete' || key === 'backspace')) removeSelectedFurniture();
+    if (key === 'escape') {
+      if (editor.placing) { editor.placing = null; openFurnitureEditor(); }
+      else if (editor.on) { exitFurnitureEditor(); closePanel(); }
+      else closePanel();
+    }
     if (key === '3') setViewMode('3d');
     if (key === '2') setViewMode('2d');
   });
@@ -2386,6 +2822,10 @@ function bindInput() {
   const activePointers = new Set();
   let pinching = false;
   canvas.addEventListener('pointerdown', (e) => {
+    if (editor.on && viewMode === '2d' && editorPointer('down', screenToWorld(e.clientX, e.clientY))) {
+      editor.handled = true;
+      return;
+    }
     activePointers.add(e.pointerId);
     if (activePointers.size >= 2) {
       // Segundo dedo = pinça: cancela arrasto e clique em andamento.
@@ -2398,6 +2838,7 @@ function bindInput() {
     panDrag = { x: e.clientX, y: e.clientY, moved: false, id: e.pointerId };
   });
   canvas.addEventListener('pointermove', (e) => {
+    if (editor.on && viewMode === '2d') editorPointer('move', screenToWorld(e.clientX, e.clientY));
     // Arrastar o mapa com o mouse (computador): pressionou e moveu,
     // a câmera acompanha; clique curto continua sendo andar/falar.
     if (!panDrag || e.pointerId !== panDrag.id) return;
@@ -2419,6 +2860,12 @@ function bindInput() {
     canvas.classList.add('panning');
   });
   canvas.addEventListener('pointerup', (e) => {
+    if (editor.handled) {
+      editor.handled = false;
+      editorPointer('up', screenToWorld(e.clientX, e.clientY));
+      return;
+    }
+    if (editor.on && editor.drag) { editorPointer('up', screenToWorld(e.clientX, e.clientY)); return; }
     activePointers.delete(e.pointerId);
     if (pinching) {
       if (activePointers.size === 0) pinching = false;
@@ -2448,6 +2895,7 @@ function bindInput() {
     const world = screenToWorld(e.clientX, e.clientY);
     const screenAgent = deskScreenHit(world);
     if (screenAgent) {
+      state.screenAgentId = screenAgent.id;
       openLivePanel(screenAgent.id);
       return;
     }
@@ -2460,7 +2908,21 @@ function bindInput() {
       return;
     }
     if (clicked) {
+      state.screenAgentId = clicked.a.id;
       openAgentPanel(clicked.a.id);
+      return;
+    }
+    const seatHit = seatSpots()
+      .filter((seat) => {
+        const f = seat.furniture;
+        return world.x >= f.x * TILE && world.x <= (f.x + f.w) * TILE
+          && world.y >= f.y * TILE - 14 && world.y <= (f.y + f.h) * TILE;
+      })
+      .sort((a, b) => Math.hypot(a.x - world.x, a.y - world.y)
+        - Math.hypot(b.x - world.x, b.y - world.y))[0];
+    if (seatHit && !editor.on) {
+      if (kaique.pose) standUp();
+      goToSeat(seatHit);
       return;
     }
     const furnitureHit = furniture.find((f) => ['board', 'meeting-table', 'sofa', 'counter', 'podcast-table', 'podka-sign', 'noar-sign'].includes(f.type)
@@ -2476,9 +2938,11 @@ function bindInput() {
       else openObjectsPanel('mural');
       return;
     }
+    if (kaique.pose) standUp();
     introFrame = false;
     cameraManual = false;
     kaique.path = findPath(kaique.x, kaique.y, world.x, world.y);
+    pendingSeat = null;
     state.pendingOpenAgentId = null;
   });
 
@@ -2830,6 +3294,7 @@ function openPanel(title, html) {
   $('#panel-body').scrollTop = 0;
 }
 function closePanel() {
+  if (editor.on && currentPanel && currentPanel.kind === 'furniture') exitFurnitureEditor();
   $('#panel').hidden = true;
   state.panelAgentId = null;
 }
@@ -2952,6 +3417,107 @@ function configPendingNotice() {
     : '';
 }
 
+function agentScreenHtml(agent) {
+  const task = currentTask(agent.id);
+  const first = esc(agent.name.split(' ')[0]);
+  if (!task) {
+    const done = state.tasks
+      .filter((t) => t.agentId === agent.id && t.status === 'concluida')
+      .sort((a, b) => String(b.stepUpdatedAt || b.updatedAt)
+        .localeCompare(String(a.stepUpdatedAt || a.updatedAt)))[0];
+    return `<div class="agent-monitor">
+      <div class="agent-monitor-head">🖥️ Tela do computador de ${first} · <span class="monitor-free">🟢 LIVRE</span></div>
+      <p><strong>Sem tarefa agora.</strong> Nenhuma atividade registrada na fila para ${first} neste momento.</p>
+      ${done ? `<p class="muted">Última entrega registrada: ${esc(done.title)}${done.result ? ` — ${esc(done.result)}` : ''}</p>
+      ${done.resultUrl ? `<p><a href="${esc(done.resultUrl)}" target="_blank" rel="noopener">Abrir resultado/prova</a></p>` : ''}` : ''}
+    </div>`;
+  }
+  const step = taskCurrentStep(task);
+  return `<div class="agent-monitor">
+    <div class="agent-monitor-head">🖥️ Tela do computador de ${first} · ${esc(TASK_STATUS[task.status] || task.status)}</div>
+    <p><strong>Fazendo agora:</strong> ${esc(task.title)}</p>
+    <p><strong>Etapa atual:</strong> ${step ? esc(step) : 'sem etapa registrada ainda — a fila ainda não gravou o passo atual.'}</p>
+    ${task.stepUpdatedAt ? `<p class="muted">Último registro: ${esc(formatLiveTime(task.stepUpdatedAt))} · atualiza sozinho a cada 15s</p>` : ''}
+    ${task.result ? `<p><strong>Resultado:</strong> ${esc(task.result)}</p>` : ''}
+    ${task.resultUrl ? `<p><a href="${esc(task.resultUrl)}" target="_blank" rel="noopener">Abrir resultado/prova</a></p>` : ''}
+    ${task.audioUrl ? `<audio class="live-audio" controls preload="metadata" src="${esc(task.audioUrl)}"></audio>` : ''}
+  </div>`;
+}
+/* ===== Painel de Conectores =====
+   GPT, Muse, Canva, WhatsApp e outras contas para os agentes usarem.
+   Segurança: a chave colada aqui vai uma única vez ao servidor, é
+   criptografada lá (AES-256-GCM, segredo de ambiente da Vercel) e
+   nunca volta para a tela, nunca fica no navegador nem no repo público.
+   WhatsApp reutiliza a sessão já autorizada (uma janela só). Agente só
+   usa conector dentro das autorizações nomeadas do Kaique. */
+async function openConnectorsPanel() {
+  if (isGuest()) { toast('Conectores são só do Kaique.'); return; }
+  currentPanel = { kind: 'connectors' };
+  openPanel('🔌 Conectores', '<p class="muted">Carregando status real das conexões…</p>');
+  const res = await api('/api/config?connectors=1');
+  if (!res.ok) {
+    openPanel('🔌 Conectores', '<p class="muted">Não consegui carregar os conectores agora.</p>');
+    return;
+  }
+  const { connectors, vaultConfigured, configPending } = res.data;
+  openPanel('🔌 Conectores', `
+    <p class="muted">Contas que os agentes podem usar ao executar tarefas. Chave colada aqui é
+    <strong>criptografada no servidor</strong> e nunca aparece de novo na tela.
+    Uso externo continua dentro das suas autorizações nomeadas.</p>
+    ${vaultConfigured ? '' : `<div class="notice warn"><strong>Passo seu na Vercel (uma vez):</strong>
+      crie a variável <code>ELLA_CONNECTOR_SECRET</code> (texto longo e aleatório, só seu) em Production
+      e faça um novo deploy. Sem ela, nenhuma chave é guardada — nada em texto puro.</div>`}
+    ${configPending ? '<div class="notice warn">Armazenamento do servidor pendente: conexão pode cair num redeploy.</div>' : ''}
+    ${connectors.map((c) => `
+    <article class="task-card connector-card">
+      <strong>${c.icon} ${esc(c.name)}</strong>
+      <span class="tag ${c.connected ? 'ok' : 'warn'}">${c.connected ? `🟢 conectado (${esc(c.source || '')})` : '⚪ desconectado'}</span>
+      <p class="muted">${esc(c.use)}</p>
+      <p class="muted">${esc(c.step)}</p>
+      <label>Quem pode usar
+        <select data-conn-agents="${esc(c.id)}">
+          <option value="todos" ${c.agents.includes('todos') ? 'selected' : ''}>Todos os agentes</option>
+          <option value="ella" ${c.agents.length === 1 && c.agents[0] === 'ella' ? 'selected' : ''}>Só a Ella</option>
+          <option value="departamentos" ${c.agents.includes('departamentos') ? 'selected' : ''}>Agentes do departamento da tarefa</option>
+        </select>
+      </label>
+      ${c.kind === 'session'
+        ? `<div class="row-actions">
+            ${c.connected
+              ? `<button class="btn btn-small btn-danger" data-conn-disconnect="${esc(c.id)}" type="button">Revogar uso pelos agentes</button>`
+              : `<button class="btn btn-primary btn-small" data-conn-connect="${esc(c.id)}" type="button">Autorizar agentes (sessão já conectada)</button>`}
+          </div>`
+        : `<div class="row-actions">
+            <input type="password" autocomplete="off" placeholder="${c.connected ? 'Colar nova chave para trocar' : 'Colar chave/token do provedor'}" data-conn-secret="${esc(c.id)}" style="flex:1;min-width:180px">
+            <button class="btn btn-primary btn-small" data-conn-connect="${esc(c.id)}" type="button">${c.connected ? 'Trocar chave' : 'Conectar'}</button>
+            ${c.connected ? `<button class="btn btn-small btn-danger" data-conn-disconnect="${esc(c.id)}" type="button">Desconectar</button>` : ''}
+          </div>`}
+    </article>`).join('')}
+  `);
+  const post = async (body) => {
+    const r = await api('/api/config?connectors=1', { method: 'POST', body: JSON.stringify(body) });
+    if (!r.ok) toast(r.data.message || 'Não consegui salvar a conexão.', 'warn');
+    else toast('Conector atualizado.');
+    openConnectorsPanel();
+  };
+  $('#panel-body').querySelectorAll('[data-conn-connect]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.connConnect;
+      const input = $(`[data-conn-secret="${id}"]`);
+      const secret = input ? input.value.trim() : '';
+      if (input) input.value = '';
+      post({ action: 'connect', id, secret });
+    });
+  });
+  $('#panel-body').querySelectorAll('[data-conn-disconnect]').forEach((btn) => {
+    btn.addEventListener('click', () => post({ action: 'disconnect', id: btn.dataset.connDisconnect }));
+  });
+  $('#panel-body').querySelectorAll('[data-conn-agents]').forEach((sel) => {
+    sel.addEventListener('change', () => post({
+      action: 'permissions', id: sel.dataset.connAgents, agents: [sel.value],
+    }));
+  });
+}
 function openAgentPanel(agentId, keepScroll = false) {
   const agent = state.agents.find((a) => a.id === agentId);
   if (!agent) return;
@@ -2985,6 +3551,7 @@ function openAgentPanel(agentId, keepScroll = false) {
         <p style="margin:8px 0 0">${esc(agent.role)}</p>
       </div>
     </div>
+    ${agentScreenHtml(agent)}
     <h3>🔴 Ao vivo agora</h3>
     ${taskLiveHtml(currentTask(agentId), { timelineLimit: 8 })}
     <div class="row-actions">
@@ -4896,6 +5463,10 @@ function bindHud() {
   $('#btn-rooms').addEventListener('click', openRoomsPanel);
   $('#btn-invites').addEventListener('click', openInvitesPanel);
   $('#btn-objects').addEventListener('click', () => openObjectsPanel());
+  const furnBtn = $('#btn-furniture');
+  if (furnBtn) furnBtn.addEventListener('click', () => openFurnitureEditor());
+  const connBtn = $('#btn-connectors');
+  if (connBtn) connBtn.addEventListener('click', () => openConnectorsPanel());
   const tileworkBtn = $('#btn-tilework');
   if (tileworkBtn) tileworkBtn.addEventListener('click', () => {
     if (state.tileworkUrl) window.open(state.tileworkUrl, '_blank', 'noopener,noreferrer');
@@ -5723,6 +6294,7 @@ async function heartbeat(extra = {}) {
     body: JSON.stringify({
       clientId: presenceClientId,
       x: kaique.x, y: kaique.y, dir: kaique.dir, moving: kaique.moving,
+      pose: kaique.pose ? kaique.pose.kind : null,
       status: $('#kaique-status').value, appearance: kaique.appearance,
       media: {
         mic: voice.micOn, camera: Boolean(voice.cameraStream),
@@ -6798,7 +7370,7 @@ async function enterOffice() {
   if (introFrame) frameInitial();
   else camera.zoom = window.innerWidth < 720 ? 0.78 : 1.05;
   if (isGuest()) {
-    for (const id of ['btn-live', 'btn-tasks', 'btn-approvals', 'btn-meetings', 'btn-new-agent', 'btn-invites', 'btn-podka-test', 'btn-notify', 'btn-order', 'btn-ideas', 'btn-gallery']) {
+    for (const id of ['btn-live', 'btn-tasks', 'btn-approvals', 'btn-meetings', 'btn-new-agent', 'btn-invites', 'btn-podka-test', 'btn-notify', 'btn-order', 'btn-ideas', 'btn-gallery', 'btn-furniture', 'btn-connectors']) {
       document.getElementById(id).hidden = true;
     }
     document.querySelector('.kaique-status strong').textContent = state.guestName || 'Convidado';
@@ -6811,6 +7383,7 @@ async function enterOffice() {
   }
   const ok = await loadOfficeData();
   if (!ok) return;
+  await loadCustomFurniture();
   startSocial();
   // Proximidade sem pedir microfone/câmera: sonda LiveKit x WebRTC e
   // conecta quando alguém perto ligar mídia (ou eu ligar a minha).
@@ -6839,6 +7412,7 @@ async function enterOffice() {
   // Atualiza tarefas de tempos em tempos (status real das Issues).
   setInterval(async () => {
     await refreshTasks();
+    loadCustomFurniture();
     const playingAudio = [...document.querySelectorAll('#panel-body audio')]
       .some((audio) => !audio.paused && !audio.ended);
     const editingPanel = document.activeElement

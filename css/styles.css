@@ -846,3 +846,16 @@ html.is-phone .video-dock { width: 112px; top: 74px; }
   html.is-phone .panel-head::before { display: none; }
   html.is-phone .chat-list { max-height: 34dvh; }
 }
+
+/* Editor de móveis + monitor do agente */
+.furniture-palette{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.furniture-palette .btn{min-height:44px}
+.agent-monitor{background:#0b1e3a;color:#e2e8f0;border:2px solid #22d3ee;border-radius:14px;padding:14px 16px;margin:14px 0;box-shadow:0 10px 24px rgba(2,6,23,.35)}
+.agent-monitor p{margin:6px 0}
+.agent-monitor a{color:#7dd7f0}
+.agent-monitor-head{font-weight:800;color:#7dd7f0;margin-bottom:8px}
+.agent-monitor .monitor-free{color:#4ade80}
+.agent-monitor .muted{color:#94a3b8}
+.connector-card .tag{margin-left:8px}
+.connector-card label{display:block;margin:8px 0}
+.connector-card select{min-height:40px}

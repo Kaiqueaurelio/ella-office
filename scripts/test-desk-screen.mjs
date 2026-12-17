@@ -28,18 +28,22 @@ check('sem etapa mostra aguardando registro', app.includes("'aguardando registro
 check('tela mostra etapa real registrada', app.includes('const step = taskCurrentStep(task);'));
 check('tela mostra última ação do histórico', app.includes('taskHistory(task)'));
 check('tela indica resultado/prova', app.includes('resultado/prova no Ao vivo'));
-check('convidado não vê conteúdo da tela', app.includes('if (!task || isGuest()'));
+check('convidado não vê conteúdo da tela', app.includes('if (isGuest()) return null;') && app.includes('Sem tarefa agora'));
 check('clique na tela abre painel Ao vivo', app.includes('const screenAgent = deskScreenHit(world);')
   && app.includes('openLivePanel(screenAgent.id);'));
 check('telas desenhadas no mapa', app.includes('drawDeskScreens();'));
 check('mesa vinculada ao agente (deskX/deskY)', app.includes('deskX: home.deskX')
   && app.includes('deskY: home.deskY'));
 check('delegar manda agente pra mesa', app.includes('sendAgentToWork(agent, task);'));
-check('versão de assets atualizada', index.includes('app.js?v=20261217g')
-  && sw.includes('app.js?v=20261217g') && sw.includes('ella-office-shell-v26'));
+check('versão de assets atualizada', index.includes('app.js?v=20261217h')
+  && sw.includes('app.js?v=20261217h') && sw.includes('ella-office-shell-v27'));
 
 if (failed) {
   console.error(`\n${failed} verificação(ões) da telinha falharam.`);
   process.exit(1);
 }
 console.log('\nTelinha do computador: todas as verificações passaram.');
+
+check('móveis interativos: rede deita e cadeira senta', app.includes('deitar na rede') && app.includes('sentar na cadeira') && app.includes('takeSeat'));
+check('editor de móveis persiste no servidor', app.includes('saveCustomFurniture') && app.includes("furniture: customFurniture"));
+check('monitor do agente mostra tarefa real ou livre', app.includes('agentScreenHtml') && app.includes('Tela do computador de'));

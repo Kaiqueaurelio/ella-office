@@ -12,6 +12,7 @@ const FALLBACK = {
   notices: '',
   posts: [],
   ideas: [],
+  furniture: [],
   links: {
     instagram: 'https://www.instagram.com/decode.analytics',
     whatsapp: 'https://wa.me/5511954749920',
@@ -35,6 +36,27 @@ function sanitizeStroke(stroke, author) {
     at: new Date().toISOString(),
     points,
   };
+}
+
+const FURNITURE_TYPES = ['chair', 'armchair', 'sofa', 'hammock', 'puff', 'bench',
+  'table', 'desk', 'shelf', 'plant', 'tv', 'art', 'lamp'];
+function sanitizeFurniture(list) {
+  if (!Array.isArray(list)) return [];
+  return list.slice(0, 300).map((f) => {
+    if (!f || !FURNITURE_TYPES.includes(f.type)) return null;
+    const clamp = (v, min, max, def) => {
+      const n = Math.round(Number(v));
+      return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def;
+    };
+    return {
+      id: cleanString(f.id, 80) || `movel-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      type: f.type,
+      x: clamp(f.x, 0, 85, 2), y: clamp(f.y, 0, 77, 2),
+      w: clamp(f.w, 1, 12, 1), h: clamp(f.h, 1, 12, 1),
+      rot: f.rot === 90 ? 90 : 0,
+      custom: true,
+    };
+  }).filter(Boolean);
 }
 
 function sanitizeBoards(body, current) {
@@ -87,6 +109,7 @@ function sanitizeBoards(body, current) {
       status: ['programado', 'publicado', 'rascunho'].includes(post.status) ? post.status : 'programado',
     })).filter((post) => post.title);
   }
+  if (Array.isArray(body.furniture)) next.furniture = sanitizeFurniture(body.furniture);
   if (body.links && typeof body.links === 'object') {
     for (const key of ['instagram', 'whatsapp', 'catalog']) {
       const url = cleanString(body.links[key], 300);

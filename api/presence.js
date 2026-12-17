@@ -100,6 +100,7 @@ export default async function handler(req, res) {
           ? body.emote
           : (now - (prev.emoteAt || 0) < 4000 ? prev.emote : null),
         emoteAt: EMOTES.includes(body.emote) ? now : prev.emoteAt || 0,
+        pose: ['lie', 'sit'].includes(body.pose) ? body.pose : null,
         at: now,
       };
       return { data: state, result: { left: false } };
